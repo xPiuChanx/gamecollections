@@ -1,9 +1,11 @@
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 import { Link, createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { lovable } from "@/integrations/lovable/index";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -58,9 +60,27 @@ function GoogleLogo() {
   );
 }
 
+type Mode = "signin" | "signup" | "forgot";
+
+const MODE_COPY: Record<Mode, { title: string; submit: string }> = {
+  signin: { title: "Anmelden", submit: "Anmelden" },
+  signup: { title: "Konto erstellen", submit: "Konto erstellen" },
+  forgot: { title: "Passwort vergessen", submit: "Link zum Zurücksetzen senden" },
+};
+
 function AuthPage() {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<Mode>("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+
+  function switchMode(next: Mode) {
+    setMode(next);
+    setNotice(null);
+    setPassword("");
+  }
 
   async function signIn(provider: "google" | "lovable") {
     setBusy(true);
@@ -76,17 +96,133 @@ function AuthPage() {
     await navigate({ to: "/sammlung", replace: true });
   }
 
+  async function submitEmail(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setNotice(null);
+    try {
+      if (mode === "forgot") {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/reset-password`,
+        });
+        if (error) throw error;
+        setNotice("Falls es ein Konto mit dieser E-Mail gibt, ist ein Link zum Zurücksetzen unterwegs.");
+        return;
+      }
+      if (mode === "signup") {
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: `${window.location.origin}/auth` },
+        });
+        if (error) throw error;
+        // With email confirmation on there is no session until the link is clicked.
+        if (!data.session) {
+          setNotice("Fast geschafft: Bitte bestätige deine E-Mail über den Link in deinem Postfach.");
+          return;
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+      }
+      await navigate({ to: "/sammlung", replace: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message.toLowerCase() : "";
+      if (message.includes("not confirmed")) {
+        toast.error("Bitte bestätige zuerst deine E-Mail über den Link in deinem Postfach.");
+      } else if (mode === "signin") {
+        toast.error("E-Mail oder Passwort stimmt nicht.");
+      } else if (mode === "signup") {
+        toast.error("Das Konto konnte nicht erstellt werden. Bitte prüfe E-Mail und Passwort.");
+      } else {
+        toast.error("Der Link konnte nicht gesendet werden. Bitte versuch es später noch einmal.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const copy = MODE_COPY[mode];
+
   return (
     <main className="flex min-h-screen items-center justify-center px-6 py-16">
       <div className="w-full max-w-sm rounded-xl border bg-card p-8">
         <Link to="/" className="font-mono text-xs uppercase tracking-[0.3em] text-primary">
           Spielregal
         </Link>
-        <h1 className="mt-4 text-3xl font-bold tracking-tight">Anmelden</h1>
+        <h1 className="mt-4 text-3xl font-bold tracking-tight">{copy.title}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Deine Sammlung ist privat und auf jedem Gerät dieselbe.
         </p>
-        <div className="mt-8 grid gap-3">
+
+        <form onSubmit={(e) => void submitEmail(e)} className="mt-8 grid gap-4">
+          <div className="grid gap-2">
+            <Label htmlFor="auth-email">E-Mail</Label>
+            <Input
+              id="auth-email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+          {mode !== "forgot" && (
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="auth-password">Passwort</Label>
+                {mode === "signin" && (
+                  <button
+                    type="button"
+                    onClick={() => switchMode("forgot")}
+                    className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                  >
+                    Passwort vergessen?
+                  </button>
+                )}
+              </div>
+              <Input
+                id="auth-password"
+                type="password"
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                required
+                minLength={mode === "signup" ? 8 : undefined}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              {mode === "signup" && (
+                <p className="text-xs text-muted-foreground">Mindestens 8 Zeichen.</p>
+              )}
+            </div>
+          )}
+          {notice && (
+            <p role="status" className="rounded-md border border-primary/40 bg-primary/10 p-3 text-sm">
+              {notice}
+            </p>
+          )}
+          <Button type="submit" disabled={busy} className="h-11 w-full">
+            {copy.submit}
+          </Button>
+        </form>
+
+        <p className="mt-4 text-center text-sm text-muted-foreground">
+          {mode === "signin" ? "Noch kein Konto? " : "Schon ein Konto? "}
+          <button
+            type="button"
+            onClick={() => switchMode(mode === "signin" ? "signup" : "signin")}
+            className="font-medium text-foreground underline underline-offset-4"
+          >
+            {mode === "signin" ? "Konto erstellen" : "Zur Anmeldung"}
+          </button>
+        </p>
+
+        <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-widest text-muted-foreground">
+          <span className="h-px flex-1 bg-border" />
+          oder
+          <span className="h-px flex-1 bg-border" />
+        </div>
+
+        <div className="grid gap-3">
           <Button
             type="button"
             variant="outline"
