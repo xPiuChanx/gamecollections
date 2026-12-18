@@ -13,7 +13,7 @@ export const gamesQueryOptions = queryOptions({
     for (;;) {
       const { data, error } = await supabase
         .from("games")
-        .select("id, title, platform, genre, status, format, service, tags, created_at")
+        .select("id, title, platform, status, format, service, tags, cover_url, created_at")
         .order("created_at", { ascending: false })
         .order("id")
         .range(games.length, games.length + PAGE - 1);

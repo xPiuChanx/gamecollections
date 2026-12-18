@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       games: {
         Row: {
+          cover_url: string | null
           created_at: string
           format: string
           genre: string
@@ -29,6 +30,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          cover_url?: string | null
           created_at?: string
           format?: string
           genre?: string
@@ -41,6 +43,7 @@ export type Database = {
           user_id?: string
         }
         Update: {
+          cover_url?: string | null
           created_at?: string
           format?: string
           genre?: string

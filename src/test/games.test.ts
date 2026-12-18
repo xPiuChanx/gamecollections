@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { rankCoverHits } from "@/lib/covers";
 import { filterGames, normalizeGameInput, type Game } from "@/lib/games";
 
 const base: Game = {
@@ -7,11 +8,11 @@ const base: Game = {
   created_at: "2026-01-01T00:00:00Z",
   title: "Hades",
   platform: "PC",
-  genre: "Action",
   status: "finished",
   format: "digital",
   service: "Steam",
   tags: ["Koop"],
+  cover_url: null,
 };
 
 describe("game format rule", () => {
@@ -21,6 +22,24 @@ describe("game format rule", () => {
 
   it("drops the service for a retail game", () => {
     expect(normalizeGameInput({ ...base, format: "retail" }).service).toBeNull();
+  });
+});
+
+describe("cover search ranking", () => {
+  it("puts the page whose title matches the game first", () => {
+    const hits = rankCoverHits("The Legend of Zelda: Tears of the Kingdom", [
+      { title: "The Legend of Zelda: Ocarina of Time (2026 video game)", url: "https://a/1.jpg" },
+      { title: "The Legend of Zelda: Tears of the Kingdom", url: "https://a/2.jpg" },
+    ]);
+    expect(hits[0]?.url).toBe("https://a/2.jpg");
+  });
+
+  it("matches a title with a (video game) suffix", () => {
+    const hits = rankCoverHits("hades", [
+      { title: "Hades II", url: "https://a/1.jpg" },
+      { title: "Hades (video game)", url: "https://a/2.jpg" },
+    ]);
+    expect(hits[0]?.url).toBe("https://a/2.jpg");
   });
 });
 

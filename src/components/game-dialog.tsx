@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { searchCovers, type CoverHit } from "@/lib/covers";
 import {
   FORMAT_LABELS,
   STATUSES,
@@ -36,7 +37,6 @@ interface GameDialogProps {
   saving: boolean;
   onSave: (input: GameInput) => void;
   platforms: string[];
-  genres: string[];
   services: string[];
   tags: string[];
 }
@@ -60,21 +60,54 @@ function GameForm({
   onSave,
   onOpenChange,
   platforms,
-  genres,
   services,
   tags,
 }: GameDialogProps) {
   const [title, setTitle] = useState(game?.title ?? "");
   const [platform, setPlatform] = useState(game?.platform ?? "");
-  const [genre, setGenre] = useState(game?.genre ?? "");
   const [status, setStatus] = useState<GameStatus>(game?.status ?? "backlog");
   const [format, setFormat] = useState<GameFormat>(game?.format ?? "digital");
   const [service, setService] = useState(game?.service ?? "");
   const [tagText, setTagText] = useState(game?.tags.join(", ") ?? "");
+  const [cover, setCover] = useState<string | null>(game?.cover_url ?? null);
+  const [hits, setHits] = useState<CoverHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  // While auto is on, the best match for the typed title becomes the cover.
+  const [auto, setAuto] = useState(!game?.cover_url);
+
+  useEffect(() => {
+    const query = title.trim();
+    if (!auto || query.length < 2) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setSearching(true);
+      searchCovers(query, controller.signal)
+        .then((found) => {
+          setHits(found);
+          setCover(found[0]?.url ?? null);
+          setSearching(false);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSearching(false);
+        });
+    }, 500);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [title, auto]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    onSave({ title, platform, genre, status, format, service, tags: parseTags(tagText) });
+    onSave({
+      title,
+      platform,
+      status,
+      format,
+      service,
+      tags: parseTags(tagText),
+      cover_url: cover,
+    });
   }
 
   return (
@@ -98,38 +131,32 @@ function GameForm({
         />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-2">
-          <Label htmlFor="game-platform">Plattform</Label>
-          <Input
-            id="game-platform"
-            list="platform-options"
-            value={platform}
-            onChange={(e) => setPlatform(e.target.value)}
-            required
-            maxLength={80}
-          />
-          <datalist id="platform-options">
-            {platforms.map((p) => (
-              <option key={p} value={p} />
-            ))}
-          </datalist>
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="game-genre">Genre</Label>
-          <Input
-            id="game-genre"
-            list="genre-options"
-            value={genre}
-            onChange={(e) => setGenre(e.target.value)}
-            maxLength={80}
-          />
-          <datalist id="genre-options">
-            {genres.map((g) => (
-              <option key={g} value={g} />
-            ))}
-          </datalist>
-        </div>
+      <CoverPicker
+        cover={cover}
+        hits={hits}
+        searching={searching}
+        onPick={(url) => {
+          setCover(url);
+          setAuto(false);
+        }}
+        onSearchAgain={() => setAuto(true)}
+      />
+
+      <div className="grid gap-2">
+        <Label htmlFor="game-platform">Plattform</Label>
+        <Input
+          id="game-platform"
+          list="platform-options"
+          value={platform}
+          onChange={(e) => setPlatform(e.target.value)}
+          required
+          maxLength={80}
+        />
+        <datalist id="platform-options">
+          {platforms.map((p) => (
+            <option key={p} value={p} />
+          ))}
+        </datalist>
       </div>
 
       <div className="grid gap-2">
@@ -213,5 +240,85 @@ function GameForm({
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+function CoverPicker({
+  cover,
+  hits,
+  searching,
+  onPick,
+  onSearchAgain,
+}: {
+  cover: string | null;
+  hits: CoverHit[];
+  searching: boolean;
+  onPick: (url: string | null) => void;
+  onSearchAgain: () => void;
+}) {
+  return (
+    <div className="grid gap-2">
+      <p className="text-sm font-medium">Cover</p>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-4">
+        <div className="flex h-32 w-24 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted">
+          {cover ? (
+            <img
+              src={cover}
+              alt="Gewähltes Cover"
+              referrerPolicy="no-referrer"
+              className="size-full object-contain"
+            />
+          ) : (
+            <span className="px-2 text-center text-xs text-muted-foreground">
+              {searching ? "Sucht …" : "Kein Cover"}
+            </span>
+          )}
+        </div>
+        <div className="grid min-w-0 content-start gap-2">
+          <p className="text-xs text-muted-foreground">
+            {searching
+              ? "Cover wird online gesucht …"
+              : hits.length > 0
+                ? "Passt das Bild nicht? Wähle ein anderes:"
+                : "Das Cover wird anhand des Titels online gesucht."}
+          </p>
+          {hits.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {hits.map((hit) => (
+                <button
+                  key={hit.url}
+                  type="button"
+                  aria-pressed={cover === hit.url}
+                  aria-label={`Cover: ${hit.title}`}
+                  title={hit.title}
+                  onClick={() => onPick(hit.url)}
+                  className={cn(
+                    "h-16 w-12 overflow-hidden rounded border bg-muted",
+                    cover === hit.url ? "border-primary ring-2 ring-primary" : "border-border",
+                  )}
+                >
+                  <img
+                    src={hit.url}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="size-full object-contain"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={onSearchAgain}>
+              Neu suchen
+            </Button>
+            {cover && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => onPick(null)}>
+                Ohne Cover
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

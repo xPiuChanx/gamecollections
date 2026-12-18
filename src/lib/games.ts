@@ -15,27 +15,34 @@ export const FORMAT_LABELS: Record<GameFormat, string> = {
 
 export const PLATFORM_SUGGESTIONS = [
   "PC",
-  "PlayStation 5",
+  "PlayStation 1",
+  "PlayStation 2",
+  "PlayStation 3",
   "PlayStation 4",
-  "Xbox Series X|S",
+  "PlayStation 5",
+  "PSP",
+  "PS Vita",
+  "Xbox",
+  "Xbox 360",
   "Xbox One",
+  "Xbox Series X|S",
+  "NES",
+  "SNES",
+  "Nintendo 64",
+  "GameCube",
+  "Wii",
+  "Wii U",
   "Nintendo Switch",
   "Nintendo Switch 2",
+  "Game Boy",
+  "Game Boy Color",
+  "Game Boy Advance",
+  "Nintendo DS",
+  "Nintendo 3DS",
+  "Sega Mega Drive",
+  "Sega Saturn",
+  "Sega Dreamcast",
   "Steam Deck",
-];
-
-export const GENRE_SUGGESTIONS = [
-  "Action",
-  "Adventure",
-  "Rollenspiel",
-  "Shooter",
-  "Strategie",
-  "Simulation",
-  "Jump 'n' Run",
-  "Rennspiel",
-  "Sport",
-  "Puzzle",
-  "Horror",
 ];
 
 export const SERVICE_SUGGESTIONS = [
@@ -54,11 +61,11 @@ export const SERVICE_SUGGESTIONS = [
 export interface GameInput {
   title: string;
   platform: string;
-  genre: string;
   status: GameStatus;
   format: GameFormat;
   service: string | null;
   tags: string[];
+  cover_url: string | null;
 }
 
 export interface Game extends GameInput {
@@ -69,7 +76,6 @@ export interface Game extends GameInput {
 export interface GameFilters {
   q?: string | undefined;
   platform?: string | undefined;
-  genre?: string | undefined;
   status?: string | undefined;
   format?: string | undefined;
   service?: string | undefined;
@@ -99,11 +105,11 @@ export function normalizeGameInput(input: GameInput): GameInput {
   return {
     title: input.title.trim(),
     platform: input.platform.trim(),
-    genre: input.genre.trim(),
     status: input.status,
     format: input.format,
     service: input.format === "digital" && service ? service : null,
     tags: parseTags(input.tags.join(",")),
+    cover_url: input.cover_url?.startsWith("https://") ? input.cover_url : null,
   };
 }
 
@@ -112,7 +118,6 @@ export function filterGames(games: Game[], filters: GameFilters): Game[] {
   return games.filter((game) => {
     if (q && !game.title.toLowerCase().includes(q)) return false;
     if (filters.platform && game.platform !== filters.platform) return false;
-    if (filters.genre && game.genre !== filters.genre) return false;
     if (filters.status && game.status !== filters.status) return false;
     if (filters.format && game.format !== filters.format) return false;
     if (filters.service && game.service !== filters.service) return false;

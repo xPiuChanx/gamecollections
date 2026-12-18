@@ -1,0 +1,1 @@
+COMMENT ON COLUMN public.games.genre IS 'DEPRECATED: genre was removed from the app on user request; no longer read or written';

@@ -9,13 +9,13 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Sortiere deine Videospiele nach Plattform, Genre, Spielstatus, digital oder retail und eigenen Kategorien.",
+          "Sortiere deine Videospiele nach Plattform, Spielstatus, digital oder retail und eigenen Kategorien.",
       },
       { property: "og:title", content: "Spielregal – deine Videospielsammlung" },
       {
         property: "og:description",
         content:
-          "Sortiere deine Videospiele nach Plattform, Genre, Spielstatus, digital oder retail und eigenen Kategorien.",
+          "Sortiere deine Videospiele nach Plattform, Spielstatus, digital oder retail und eigenen Kategorien.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -26,7 +26,6 @@ export const Route = createFileRoute("/")({
 
 const SHELF = [
   { label: "Plattform", example: "Switch · PC · PS5", tone: "bg-chart-1" },
-  { label: "Genre", example: "Rollenspiel · Shooter", tone: "bg-chart-3" },
   { label: "Spielstatus", example: "Ungespielt → Durchgespielt", tone: "bg-chart-2" },
   { label: "Digital / Retail", example: "Steam · eShop · Modul", tone: "bg-chart-4" },
   { label: "Eigene Kategorien", example: "Koop · Favorit · Geliehen", tone: "bg-chart-5" },
@@ -49,7 +48,7 @@ function Index() {
         </Button>
       </div>
 
-      <ul className="grid gap-3 sm:grid-cols-5">
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {SHELF.map((item) => (
           <li key={item.label} className="rounded-lg border bg-card p-4">
             <span className={`block h-1.5 w-8 rounded-full ${item.tone}`} />

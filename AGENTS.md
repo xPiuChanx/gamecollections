@@ -32,6 +32,8 @@ use the editor.
 ## Project rules
 - Game data is read and written from the browser Supabase client under RLS (`src/lib/games-queries.ts`); no server functions for it. Why: every row is owner-scoped and the session lives in the browser.
 - Game rules (filtering, the "service only for digital" rule, tag parsing) live in `src/lib/games.ts` as pure functions with tests in `src/test/games.test.ts`. Why: keeps rules testable without a backend.
-- Collection filters live in the URL search of `/sammlung`, not component state. Why: filters survive reload and can be bookmarked.
+- Collection filters live in the URL search of `/sammlung` (including `view` for tiles/list), not component state. Why: filters survive reload and can be bookmarked.
 - Signed-in pages go under `src/routes/_authenticated/`; sign-in is `/auth` with email/password (Supabase Auth, reset at public `/reset-password`) plus Google and Lovable via `lovable.auth.signInWithOAuth`. Why: one client-side gate for the whole private area.
+- Covers come from a keyless Wikipedia image search in the browser (`src/lib/covers.ts`); only the chosen image URL is stored on the game. Why: no API key or account needed.
+- `games.genre` is deprecated and unused; do not read or write it. Why: the user removed genre from the app.
 - UI copy is German; the theme is dark-only, set on `:root` in `src/styles.css`.
