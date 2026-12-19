@@ -36,4 +36,5 @@ use the editor.
 - Signed-in pages go under `src/routes/_authenticated/`; sign-in is `/auth` with email/password (Supabase Auth, reset at public `/reset-password`) plus Google and Lovable via `lovable.auth.signInWithOAuth`. Why: one client-side gate for the whole private area.
 - Covers come from a keyless Wikipedia image search in the browser (`src/lib/covers.ts`); only the chosen image URL is stored on the game. Why: no API key or account needed.
 - `games.genre` is deprecated and unused; do not read or write it. Why: the user removed genre from the app.
+- Excel import parses `.xlsx` in the browser with `read-excel-file/browser` (dynamic import) and maps rows in the pure `src/lib/game-import.ts`. Why: the file never leaves the device and the column rules stay testable.
 - UI copy is German; the theme is dark-only, set on `:root` in `src/styles.css`.

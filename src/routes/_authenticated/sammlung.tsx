@@ -6,12 +6,13 @@ import {
   useRouter,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { ImageDown, LayoutGrid, List, LogOut, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { FileSpreadsheet, ImageDown, LayoutGrid, List, LogOut, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
 import { GameDialog } from "@/components/game-dialog";
+import { ImportDialog } from "@/components/import-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -122,6 +123,7 @@ function CollectionPage() {
   const queryClient = useQueryClient();
 
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<Game | null>(null);
   const [deleting, setDeleting] = useState<Game | null>(null);
 
@@ -226,6 +228,11 @@ function CollectionPage() {
           </h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <Button variant="outline" onClick={() => setImportOpen(true)}>
+            <FileSpreadsheet />
+            <span className="hidden sm:inline">Excel importieren</span>
+            <span className="sm:hidden">Import</span>
+          </Button>
           <Button onClick={openNew}>
             <Plus />
             <span className="hidden sm:inline">Spiel hinzufügen</span>
@@ -394,6 +401,8 @@ function CollectionPage() {
           )}
         </section>
       </div>
+
+      <ImportDialog open={importOpen} onOpenChange={setImportOpen} existing={games} />
 
       <GameDialog
         open={dialogOpen}
