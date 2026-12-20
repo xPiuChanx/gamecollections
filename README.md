@@ -6,6 +6,15 @@ This project was built with [Lovable](https://lovable.dev).
 
 **Live app**: https://gamecollections.lovable.app
 
+## IGDB-Cover
+
+Für die automatische Videospiel-Coversuche eine Anwendung in der
+[Twitch Developer Console](https://dev.twitch.tv/console/apps) registrieren.
+Die Client-ID und das generierte Client-Secret in den Lovable-Projektsecrets
+als `IGDB_CLIENT_ID` und `IGDB_CLIENT_SECRET` hinterlegen. Die Suche läuft
+über den Server. Ohne diese Angaben oder bei einem Ausfall wird Wikipedia
+verwendet. Bereits gespeicherte Cover bleiben erhalten.
+
 ## Build with Lovable
 
 Continue developing this project in the [Lovable editor](https://lovable.dev/projects/06e605ca-9e4c-5eed-b2cf-ee19dc789201).

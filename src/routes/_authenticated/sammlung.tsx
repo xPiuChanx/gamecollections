@@ -481,6 +481,13 @@ function CollectionPage() {
 
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} games={allGames} />
 
+      <footer className="mt-8 border-t pt-4 text-xs text-muted-foreground">
+        Videospiel-Cover über{" "}
+        <a href="https://www.igdb.com/" target="_blank" rel="noreferrer" className="underline">
+          IGDB
+        </a>
+      </footer>
+
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

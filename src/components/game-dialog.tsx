@@ -18,7 +18,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { searchCovers, type CoverHit } from "@/lib/covers";
+import type { CoverHit } from "@/lib/covers";
+import { searchGameCovers } from "@/lib/game-covers";
+import type { IgdbStatus } from "@/lib/igdb.server";
 import {
   FORMAT_LABELS,
   STATUSES,
@@ -72,6 +74,8 @@ function GameForm({
   const [cover, setCover] = useState<string | null>(game?.cover_url ?? null);
   const [hits, setHits] = useState<CoverHit[]>([]);
   const [searching, setSearching] = useState(false);
+  const [lookupStatus, setLookupStatus] = useState<IgdbStatus | null>(null);
+  const [searchRevision, setSearchRevision] = useState(0);
   // While auto is on, the best match for the typed title becomes the cover.
   const [auto, setAuto] = useState(!game?.cover_url);
 
@@ -81,8 +85,10 @@ function GameForm({
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setSearching(true);
-      searchCovers(query, controller.signal)
-        .then((found) => {
+      searchGameCovers(query, platform, controller.signal)
+        .then(({ hits: found, status }) => {
+          if (controller.signal.aborted) return;
+          setLookupStatus(status);
           setHits(found);
           setCover(found[0]?.url ?? null);
           setSearching(false);
@@ -95,7 +101,7 @@ function GameForm({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [title, auto]);
+  }, [title, platform, auto, searchRevision]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -135,11 +141,16 @@ function GameForm({
         cover={cover}
         hits={hits}
         searching={searching}
+        notice={lookupStatus === "unconfigured"
+          ? "IGDB ist noch nicht eingerichtet. Die Suche nutzt Wikipedia."
+          : lookupStatus === "unavailable"
+            ? "IGDB ist gerade nicht erreichbar. Die Suche nutzt Wikipedia."
+            : undefined}
         onPick={(url) => {
           setCover(url);
           setAuto(false);
         }}
-        onSearchAgain={() => setAuto(true)}
+        onSearchAgain={() => { setAuto(true); setSearchRevision((value) => value + 1); }}
       />
 
       <div className="grid gap-2">
@@ -247,12 +258,14 @@ export function CoverPicker({
   cover,
   hits,
   searching,
+  notice,
   onPick,
   onSearchAgain,
 }: {
   cover: string | null;
   hits: CoverHit[];
   searching: boolean;
+  notice?: string | undefined;
   onPick: (url: string | null) => void;
   onSearchAgain: () => void;
 }) {
@@ -282,6 +295,7 @@ export function CoverPicker({
                 ? "Passt das Bild nicht? Wähle ein anderes:"
                 : "Das Cover wird anhand des Titels online gesucht."}
           </p>
+          {notice && <p className="text-xs text-muted-foreground">{notice}</p>}
           {hits.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {hits.map((hit) => (
