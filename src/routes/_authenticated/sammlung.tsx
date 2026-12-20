@@ -44,7 +44,7 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { searchCovers } from "@/lib/covers";
 import {
-  COLLECTIONS, collectionOf, collectionStatusLabel, visibleTags,
+  COLLECTIONS, collectionOf, collectionStatus, collectionStatusLabel, visibleTags,
   type CollectionType,
 } from "@/lib/collections";
 import { downloadGameBackup } from "@/lib/game-backup";
@@ -141,7 +141,9 @@ function CollectionPage() {
   const search = Route.useSearch();
   const category: CollectionType = search.category ?? "games";
   const definition = COLLECTIONS.find((entry) => entry.value === category)!;
-  const games = useMemo(() => allGames.filter((game) => collectionOf(game.tags) === category), [allGames, category]);
+  const games = useMemo(() => allGames
+    .filter((game) => collectionOf(game.tags) === category)
+    .map((game) => ({ ...game, status: collectionStatus(game.status, category) })), [allGames, category]);
   const navigate = Route.useNavigate();
   const goTo = useNavigate();
   const queryClient = useQueryClient();

@@ -1,4 +1,4 @@
-import type { GameInput, GameStatus } from "./games";
+import { STATUSES, type GameInput, type GameStatus } from "./games";
 
 export const COLLECTIONS = [
   { value: "games", label: "Videospiele", singular: "Videospiel", detail: "Plattform" },
@@ -29,12 +29,20 @@ export function withCollection(input: GameInput, collection: CollectionType): Ga
   return { ...input, tags: collection === "games" ? tags : [...tags, PREFIX + collection] };
 }
 
+export function collectionStatus(status: GameStatus, collection: CollectionType): GameStatus {
+  return collection === "films" && status === "playing" ? "backlog" : status;
+}
+
+export function collectionStatuses(collection: CollectionType) {
+  return STATUSES.filter((status) => collection !== "films" || status.value !== "playing");
+}
+
 export function collectionStatusLabel(status: GameStatus, collection: CollectionType): string {
   if (collection === "books") {
     return { backlog: "Ungelesen", playing: "Am Lesen", finished: "Gelesen", dropped: "Abgebrochen" }[status] ?? status;
   }
   if (collection === "films") {
-    return { backlog: "Ungesehen", playing: "Schaue ich", finished: "Gesehen", dropped: "Abgebrochen" }[status] ?? status;
+    return { backlog: "Ungesehen", playing: "Ungesehen", finished: "Gesehen", dropped: "Abgebrochen" }[status] ?? status;
   }
   if (collection === "consoles") {
     return { backlog: "Geplant", playing: "In Gebrauch", finished: "In Sammlung", dropped: "Abgegeben" }[status] ?? status;

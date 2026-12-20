@@ -9,10 +9,15 @@ import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { COLLECTIONS, collectionStatusLabel, visibleTags, withCollection, type CollectionType } from "@/lib/collections";
-import { searchBooks, searchConsoleManufacturer, type BookHit } from "@/lib/collection-lookup";
+import {
+  COLLECTIONS, collectionStatus, collectionStatuses, collectionStatusLabel, visibleTags, withCollection,
+  type CollectionType,
+} from "@/lib/collections";
+import {
+  searchBooks, searchConsoleManufacturer, searchFilms, type BookHit, type FilmHit,
+} from "@/lib/collection-lookup";
 import { searchCoversFor, type CoverHit } from "@/lib/covers";
-import { STATUSES, parseTags, type Game, type GameInput, type GameStatus, type GameFormat } from "@/lib/games";
+import { parseTags, type Game, type GameInput, type GameStatus, type GameFormat } from "@/lib/games";
 
 interface Props {
   open: boolean;
@@ -37,19 +42,21 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
   const definition = COLLECTIONS.find((entry) => entry.value === collection)!;
   const [title, setTitle] = useState(item?.title ?? "");
   const [detail, setDetail] = useState(item?.platform ?? "");
-  const [status, setStatus] = useState<GameStatus>(item?.status ?? "backlog");
+  const [status, setStatus] = useState<GameStatus>(collectionStatus(item?.status ?? "backlog", collection));
   const [format, setFormat] = useState<GameFormat>(item?.format ?? "retail");
   const [service, setService] = useState(item?.service ?? "");
   const [tags, setTags] = useState(visibleTags(item?.tags ?? []).join(", "));
   const [cover, setCover] = useState(item?.cover_url ?? "");
   const [bookHits, setBookHits] = useState<BookHit[]>([]);
   const [bookChoice, setBookChoice] = useState("");
+  const [filmHits, setFilmHits] = useState<FilmHit[]>([]);
+  const [filmChoice, setFilmChoice] = useState("");
   const [hits, setHits] = useState<CoverHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [revision, setRevision] = useState(0);
   const detailEdited = useRef(Boolean(item?.platform && item.platform !== "Unbekannt"));
   const coverEdited = useRef(Boolean(item?.cover_url));
-  const automatic = collection === "consoles" || collection === "books";
+  const automatic = collection !== "games";
 
   useEffect(() => {
     const query = title.trim();
@@ -74,6 +81,21 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
             if (!first?.cover) await findCovers("book");
           } else {
             await findCovers("book");
+          }
+        } else if (collection === "films") {
+          let films: FilmHit[] = [];
+          try { films = await searchFilms(query, signal); } catch { /* Cover search can still work. */ }
+          if (signal.aborted) return;
+          setFilmHits(films);
+          const first = films[0];
+          setFilmChoice(first?.key ?? "");
+          if (first && !detailEdited.current) setDetail(first.directors.join(", "));
+          const posters = films.flatMap((film) => film.cover ? [{ title: film.title, url: film.cover }] : []);
+          if (posters.length) setHits(posters);
+          if (first?.cover) {
+            if (!coverEdited.current) setCover(first.cover);
+          } else {
+            await findCovers("film");
           }
         } else {
           await Promise.all([
@@ -113,6 +135,8 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
     setCover("");
     setBookHits([]);
     setBookChoice("");
+    setFilmHits([]);
+    setFilmChoice("");
     setHits([]);
   }
 
@@ -124,6 +148,16 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
     setDetail(book.authors.join(", "));
     coverEdited.current = true;
     setCover(book.cover ?? "");
+  }
+
+  function chooseFilm(key: string) {
+    const film = filmHits.find((entry) => entry.key === key);
+    if (!film) return;
+    setFilmChoice(key);
+    detailEdited.current = true;
+    setDetail(film.directors.join(", "));
+    coverEdited.current = true;
+    setCover(film.cover ?? "");
   }
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -162,12 +196,24 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
           </SelectContent>
         </Select>
       </div>}
+      {collection === "films" && filmHits.length > 1 && <div className="grid gap-2">
+        <Label htmlFor="film-choice">Passenden Film auswählen</Label>
+        <Select value={filmChoice} onValueChange={chooseFilm}>
+          <SelectTrigger id="film-choice"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {filmHits.map((film) => <SelectItem key={film.key} value={film.key}>
+              {film.title}{film.year ? ` (${film.year})` : ""} · {film.directors.join(", ") || "Regie unbekannt"}
+              {film.description ? ` · ${film.description}` : ""}
+            </SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>}
       {collection !== "consoles" && <div className="grid gap-2">
         <Label htmlFor="item-status">Status</Label>
         <Select value={status} onValueChange={(v) => setStatus(v as GameStatus)}>
           <SelectTrigger id="item-status"><SelectValue /></SelectTrigger>
           <SelectContent>
-            {STATUSES.map((s) => <SelectItem key={s.value} value={s.value}>{collectionStatusLabel(s.value, collection)}</SelectItem>)}
+            {collectionStatuses(collection).map((s) => <SelectItem key={s.value} value={s.value}>{collectionStatusLabel(s.value, collection)}</SelectItem>)}
           </SelectContent>
         </Select>
       </div>}

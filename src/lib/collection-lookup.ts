@@ -6,6 +6,15 @@ export interface BookHit {
   cover?: string;
 }
 
+export interface FilmHit {
+  key: string;
+  title: string;
+  directors: string[];
+  year?: number;
+  description?: string;
+  cover?: string;
+}
+
 function normalized(value: string): string {
   return value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -49,14 +58,70 @@ const CONSOLE_MANUFACTURERS: [RegExp, string][] = [
 
 interface Entity {
   labels?: Record<string, { value: string }>;
-  claims?: Record<string, { mainsnak?: { datavalue?: { value?: { id?: string } } } }[]>;
+  claims?: Record<string, { mainsnak?: { datavalue?: { value?: { id?: string; time?: string } } } }[]>;
 }
 
 async function wikidata(params: Record<string, string>, signal?: AbortSignal) {
   const query = new URLSearchParams({ ...params, format: "json", origin: "*" });
   const response = await fetch(`https://www.wikidata.org/w/api.php?${query}`, signal ? { signal } : {});
-  if (!response.ok) throw new Error("Herstellersuche fehlgeschlagen");
-  return await response.json() as { search?: { id: string; label?: string }[]; entities?: Record<string, Entity> };
+  if (!response.ok) throw new Error("Wikidata-Suche fehlgeschlagen");
+  return await response.json() as {
+    search?: { id: string; label?: string; description?: string }[];
+    entities?: Record<string, Entity>;
+  };
+}
+
+export async function searchFilms(title: string, signal?: AbortSignal): Promise<FilmHit[]> {
+  const search = await wikidata({
+    action: "wbsearchentities", search: title, language: "de", uselang: "de", limit: "10", type: "item",
+  }, signal);
+  const results = [...(search.search ?? [])];
+  if (results.length < 5) {
+    const english = await wikidata({
+      action: "wbsearchentities", search: title, language: "en", uselang: "de", limit: "10", type: "item",
+    }, signal);
+    for (const hit of english.search ?? []) {
+      if (!results.some((existing) => existing.id === hit.id)) results.push(hit);
+    }
+  }
+  if (!results.length) return [];
+  const details = await wikidata({
+    action: "wbgetentities", ids: results.map((hit) => hit.id).join("|"), props: "claims",
+  }, signal);
+  const films = results.flatMap((hit): FilmHit[] => {
+    const claims = details.entities?.[hit.id]?.claims;
+    const isFilm = /film|movie|motion picture/i.test(hit.description ?? "") ||
+      (claims?.["P31"] ?? []).some((claim) => claim.mainsnak?.datavalue?.value?.id === "Q11424");
+    if (!isFilm) return [];
+    const directorIds = (claims?.["P57"] ?? []).flatMap((claim) => {
+      const id = claim.mainsnak?.datavalue?.value?.id;
+      return id ? [id] : [];
+    });
+    if (!directorIds.length || !hit.label) return [];
+    const time = claims?.["P577"]?.[0]?.mainsnak?.datavalue?.value?.time;
+    const year = time?.match(/^\+(\d{4})/)?.[1];
+    const poster: unknown = claims?.["P3383"]?.[0]?.mainsnak?.datavalue?.value;
+    return [{
+      key: hit.id, title: hit.label, directors: directorIds,
+      ...(year ? { year: Number(year) } : {}),
+      ...(hit.description ? { description: hit.description } : {}),
+      ...(typeof poster === "string" ? {
+        cover: `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(poster)}?width=330`,
+      } : {}),
+    }];
+  });
+  if (!films.length) return [];
+  const ids = [...new Set(films.flatMap((film) => film.directors))];
+  const labels = await wikidata({
+    action: "wbgetentities", ids: ids.join("|"), props: "labels", languages: "de|en",
+  }, signal);
+  const wanted = normalized(title);
+  return films.map((film) => ({
+    ...film,
+    directors: film.directors.map((id) =>
+      labels.entities?.[id]?.labels?.["de"]?.value ?? labels.entities?.[id]?.labels?.["en"]?.value ?? "",
+    ).filter(Boolean),
+  })).sort((a, b) => Number(normalized(b.title) === wanted) - Number(normalized(a.title) === wanted));
 }
 
 export async function searchConsoleManufacturer(title: string, signal?: AbortSignal): Promise<string> {
