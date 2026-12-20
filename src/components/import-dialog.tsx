@@ -22,7 +22,7 @@ import { collectionExcelColumns, parseCollectionImportRows, type CollectionParse
 import { COLLECTIONS, type CollectionType } from "@/lib/collections";
 import { gamesQueryOptions } from "@/lib/games-queries";
 import { FORMAT_LABELS, type Game } from "@/lib/games";
-import { addImportCovers, type CoverProgress } from "@/lib/import-covers";
+import { addImportCovers, prepareSteamImportCovers, type CoverProgress } from "@/lib/import-covers";
 import { parseSteamCsv } from "@/lib/steam-csv";
 
 interface ImportDialogProps {
@@ -118,8 +118,9 @@ function ImportForm({ games, collection, onClose, onBusyChange }: {
       setCoverProgress(null);
     },
     mutationFn: async () => {
+      const prepared = await prepareSteamImportCovers(toImport.map((entry) => entry.input));
       const { rows, found, missing } = await addImportCovers(
-        toImport.map((entry) => entry.input), setCoverProgress,
+        prepared, setCoverProgress,
       );
       for (let start = 0; start < rows.length; start += BATCH) {
         const { error: failed } = await supabase

@@ -30,6 +30,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { GameDialog } from "@/components/game-dialog";
+import { GameCover } from "@/components/game-cover";
 import { CollectionItemDialog } from "@/components/collection-item-dialog";
 import { ImportDialog } from "@/components/import-dialog";
 import { ReadoImportDialog } from "@/components/reado-import-dialog";
@@ -691,17 +692,7 @@ function Cover({ game, className }: { game: Game; className: string }) {
       </div>
     );
   }
-  return (
-    <img
-      src={game.cover_url}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      data-testid="game-cover"
-      className={cn("shrink-0 bg-muted object-contain", className)}
-    />
-  );
+  return <GameCover url={game.cover_url} title={game.title} className={className} />;
 }
 
 function ItemTitle({ game }: { game: Game }) {

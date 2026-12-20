@@ -3,11 +3,31 @@ import { searchBookCovers, searchFilmCovers } from "./collection-covers";
 import { searchCoversFor } from "./covers";
 import { searchGameCovers } from "./game-covers";
 import type { GameInput } from "./games";
+import { coverCandidates } from "./steam-cover-urls";
+import { resolveSteamImportCovers } from "./steam.functions";
 
 export interface CoverProgress {
   done: number;
   total: number;
   found: number;
+}
+
+/** Resolve the Steam artwork before saving imported rows. */
+export async function prepareSteamImportCovers(rows: readonly GameInput[]): Promise<GameInput[]> {
+  const result = rows.map((row) => ({ ...row }));
+  const pending = result.flatMap((row, index) => row.service === "Steam" && row.cover_url &&
+    /^https:\/\/cdn\.cloudflare\.steamstatic\.com\/steam\/apps\/\d+\/library_600x900\.jpg$/.test(row.cover_url) &&
+    coverCandidates(row.cover_url).length > 1 ? [index] : []);
+  for (let start = 0; start < pending.length; start += 20) {
+    const batch = pending.slice(start, start + 20);
+    try {
+      const covers = await resolveSteamImportCovers({ data: batch.map((index) => result[index]!.cover_url!) });
+      batch.forEach((index, offset) => { result[index]!.cover_url = covers[offset] ?? null; });
+    } catch {
+      // The display can still try alternative artwork if the lookup is unavailable.
+    }
+  }
+  return result;
 }
 
 /** Search using the title while leaving the imported title itself unchanged. */

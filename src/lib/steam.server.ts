@@ -1,5 +1,17 @@
 import type { CoverHit } from "./covers";
 import { titleMatchScore } from "./game-cover-matching";
+import { coverCandidates } from "./steam-cover-urls";
+
+/** Prefer the portrait and keep the first available alternative for CSV imports. */
+export async function resolveSteamCover(url: string): Promise<string | null> {
+  for (const candidate of coverCandidates(url)) {
+    try {
+      const response = await fetch(candidate, { method: "HEAD", signal: AbortSignal.timeout(4000) });
+      if (response.ok && response.headers.get("content-type")?.startsWith("image/")) return candidate;
+    } catch { /* Continue with the next artwork size. */ }
+  }
+  return null;
+}
 
 interface SteamItem {
   id?: number;
