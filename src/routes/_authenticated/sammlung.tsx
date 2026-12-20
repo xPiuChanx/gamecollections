@@ -7,6 +7,10 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import {
+  BookOpen,
+  Clapperboard,
+  Gamepad2,
+  Monitor,
   Download,
   FileSpreadsheet,
   ImageDown,
@@ -23,6 +27,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { GameDialog } from "@/components/game-dialog";
+import { CollectionItemDialog } from "@/components/collection-item-dialog";
 import { ImportDialog } from "@/components/import-dialog";
 import {
   AlertDialog,
@@ -38,6 +43,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { searchCovers } from "@/lib/covers";
+import {
+  COLLECTIONS, collectionOf, collectionStatusLabel, visibleTags,
+  type CollectionType,
+} from "@/lib/collections";
 import { downloadGameBackup } from "@/lib/game-backup";
 import { gamesQueryOptions } from "@/lib/games-queries";
 import {
@@ -48,7 +57,6 @@ import {
   countFacet,
   filterGames,
   normalizeGameInput,
-  statusLabel,
   type Facet,
   type Game,
   type GameInput,
@@ -64,6 +72,7 @@ const searchSchema = z.object({
   service: z.string().optional(),
   tag: z.string().optional(),
   view: z.string().optional(),
+  category: z.enum(["games", "consoles", "books", "films"]).optional(),
 });
 
 type FilterKey = "platform" | "status" | "format" | "service" | "tag";
@@ -128,8 +137,11 @@ function unique(values: string[]): string[] {
 }
 
 function CollectionPage() {
-  const { data: games } = useSuspenseQuery(gamesQueryOptions);
+  const { data: allGames } = useSuspenseQuery(gamesQueryOptions);
   const search = Route.useSearch();
+  const category: CollectionType = search.category ?? "games";
+  const definition = COLLECTIONS.find((entry) => entry.value === category)!;
+  const games = useMemo(() => allGames.filter((game) => collectionOf(game.tags) === category), [allGames, category]);
   const navigate = Route.useNavigate();
   const goTo = useNavigate();
   const queryClient = useQueryClient();
@@ -145,13 +157,13 @@ function CollectionPage() {
       status: countFacet(games, (g) => g.status),
       format: countFacet(games, (g) => g.format),
       service: countFacet(games, (g) => g.service),
-      tag: countFacet(games, (g) => g.tags),
+      tag: countFacet(games, (g) => visibleTags(g.tags)),
     }),
     [games],
   );
 
   const visible = useMemo(() => filterGames(games, search), [games, search]);
-  const { view, ...activeFilters } = search;
+  const { view, category: _category, ...activeFilters } = search;
   const hasFilters = Object.values(activeFilters).some(Boolean);
   const missingCovers = games.filter((g) => !g.cover_url);
 
@@ -230,6 +242,13 @@ function CollectionPage() {
     setDialogOpen(true);
   }
 
+  function changeCategory(value: CollectionType) {
+    void navigate({
+      to: ".",
+      search: { ...(value === "games" ? {} : { category: value }), ...(view ? { view } : {}) },
+    });
+  }
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b pb-5">
@@ -240,8 +259,8 @@ function CollectionPage() {
         <div className="flex shrink-0 items-center gap-2">
           <Button
             variant="outline"
-            onClick={() => downloadGameBackup(games)}
-            disabled={games.length === 0}
+            onClick={() => downloadGameBackup(allGames)}
+            disabled={allGames.length === 0}
             aria-label="Excel-Backup herunterladen"
             title="Excel-Backup herunterladen"
           >
@@ -258,7 +277,7 @@ function CollectionPage() {
           </Button>
           <Button onClick={openNew}>
             <Plus />
-            <span className="hidden sm:inline">Spiel hinzufügen</span>
+            <span className="hidden sm:inline">{definition.singular} hinzufügen</span>
             <span className="sm:hidden">Neu</span>
           </Button>
           <Button variant="ghost" size="icon" onClick={() => void signOut()} aria-label="Abmelden">
@@ -266,6 +285,24 @@ function CollectionPage() {
           </Button>
         </div>
       </header>
+
+      <nav aria-label="Sammlungen" className="mt-5 flex flex-wrap gap-2 border-b pb-4">
+        {COLLECTIONS.map((entry) => {
+          const Icon = { games: Gamepad2, consoles: Monitor, books: BookOpen, films: Clapperboard }[entry.value];
+          return (
+            <Button
+              key={entry.value}
+              type="button"
+              variant={category === entry.value ? "default" : "outline"}
+              aria-current={category === entry.value ? "page" : undefined}
+              onClick={() => changeCategory(entry.value)}
+            >
+              <Icon />
+              {entry.label}
+            </Button>
+          );
+        })}
+      </nav>
 
       <div className="mt-6 grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <aside aria-label="Filter" className="grid content-start gap-6">
@@ -280,14 +317,14 @@ function CollectionPage() {
             />
           </div>
           <FacetGroup
-            title="Spielstatus"
+            title="Status"
             facets={facets.status}
             active={search.status}
-            label={statusLabel}
+            label={(value) => collectionStatusLabel(value as GameStatus, category)}
             onToggle={(v) => toggle("status", v)}
           />
           <FacetGroup
-            title="Plattform"
+            title={definition.detail}
             facets={facets.platform}
             active={search.platform}
             onToggle={(v) => toggle("platform", v)}
@@ -296,7 +333,7 @@ function CollectionPage() {
             title="Format"
             facets={facets.format}
             active={search.format}
-            label={(v) => (v === "retail" ? FORMAT_LABELS.retail : FORMAT_LABELS.digital)}
+            label={(v) => (v === "retail" ? (category === "games" ? FORMAT_LABELS.retail : "Physisch") : FORMAT_LABELS.digital)}
             onToggle={(v) => toggle("format", v)}
           />
           <FacetGroup
@@ -313,10 +350,10 @@ function CollectionPage() {
           />
         </aside>
 
-        <section aria-label="Spiele" className="min-w-0">
+        <section aria-label={definition.label} className="min-w-0">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <p className="font-mono text-sm text-muted-foreground" data-testid="game-count">
-              {visible.length} von {games.length} Spielen
+              {visible.length} von {games.length} Einträgen
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {hasFilters && (
@@ -326,7 +363,7 @@ function CollectionPage() {
                   </Link>
                 </Button>
               )}
-              {missingCovers.length > 0 && (
+              {category === "games" && missingCovers.length > 0 && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -362,18 +399,18 @@ function CollectionPage() {
 
           {games.length === 0 ? (
             <div className="rounded-xl border border-dashed p-10 text-center">
-              <h2 className="text-xl font-semibold">Dein Regal ist noch leer</h2>
+              <h2 className="text-xl font-semibold">{definition.label} sind noch leer</h2>
               <p className="mt-2 text-muted-foreground">
-                Trag dein erstes Spiel ein, dann erscheinen links deine Kategorien.
+                Füge deinen ersten Eintrag hinzu, um diese Sammlung zu füllen.
               </p>
               <Button className="mt-6" onClick={openNew}>
                 <Plus />
-                Erstes Spiel hinzufügen
+                {definition.singular} hinzufügen
               </Button>
             </div>
           ) : visible.length === 0 ? (
             <div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
-              Kein Spiel passt zu diesen Filtern.
+              Kein Eintrag passt zu diesen Filtern.
             </div>
           ) : search.view === "liste" ? (
             <ul className="grid gap-2">
@@ -423,7 +460,7 @@ function CollectionPage() {
         </section>
       </div>
 
-      <GameDialog
+      {category === "games" ? <GameDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         game={editing}
@@ -432,9 +469,16 @@ function CollectionPage() {
         platforms={unique([...facets.platform.map((f) => f.value), ...PLATFORM_SUGGESTIONS])}
         services={unique([...facets.service.map((f) => f.value), ...SERVICE_SUGGESTIONS])}
         tags={facets.tag.map((f) => f.value)}
-      />
+      /> : <CollectionItemDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        collection={category}
+        item={editing}
+        saving={save.isPending}
+        onSave={(input) => save.mutate({ id: editing?.id ?? null, input })}
+      />}
 
-      <ImportDialog open={importOpen} onOpenChange={setImportOpen} games={games} />
+      <ImportDialog open={importOpen} onOpenChange={setImportOpen} games={allGames} />
 
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent>
@@ -530,16 +574,17 @@ function Cover({ game, className }: { game: Game; className: string }) {
 }
 
 function GameBadges({ game }: { game: Game }) {
+  const category = collectionOf(game.tags);
   return (
     <>
       <span className={cn("rounded-full px-2.5 py-1", STATUS_TONE[game.status])}>
-        {statusLabel(game.status)}
+        {collectionStatusLabel(game.status, category)}
       </span>
       <span className="rounded-full bg-secondary px-2.5 py-1">
-        {FORMAT_LABELS[game.format]}
+        {category !== "games" && game.format === "retail" ? "Physisch" : FORMAT_LABELS[game.format]}
         {game.service ? ` · ${game.service}` : ""}
       </span>
-      {game.tags.map((tag) => (
+      {visibleTags(game.tags).map((tag) => (
         <span key={tag} className="rounded-full border px-2.5 py-1">
           {tag}
         </span>

@@ -1,4 +1,5 @@
-import { statusLabel, type Game } from "./games";
+import { COLLECTIONS, collectionOf, collectionStatusLabel, visibleTags } from "./collections";
+import type { Game } from "./games";
 
 const encoder = new TextEncoder();
 
@@ -77,17 +78,18 @@ function zipFiles(files: Record<string, string>): ArrayBuffer {
 
 export function createGameBackup(games: readonly Game[]): ArrayBuffer {
   const rows = [
-    ["Spielname", "Format", "Store", "Konsole", "Status", "Kategorien", "Cover-URL", "ID", "Erstellt am"],
+    ["Spielname", "Format", "Store", "Konsole", "Status", "Kategorien", "Cover-URL", "ID", "Erstellt am", "Sammlung"],
     ...games.map((game) => [
       game.title,
       game.format === "retail" ? "Disc" : "Digital",
       game.service ?? "",
       game.platform,
-      statusLabel(game.status),
-      game.tags.join(", "),
+      collectionStatusLabel(game.status, collectionOf(game.tags)),
+      visibleTags(game.tags).join(", "),
       game.cover_url ?? "",
       game.id,
       game.created_at,
+      COLLECTIONS.find((entry) => entry.value === collectionOf(game.tags))!.label,
     ]),
   ];
   const sheet = rows.map((row, index) => {

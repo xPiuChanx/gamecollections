@@ -1,0 +1,43 @@
+import type { GameInput, GameStatus } from "./games";
+
+export const COLLECTIONS = [
+  { value: "games", label: "Videospiele", singular: "Videospiel", detail: "Plattform" },
+  { value: "consoles", label: "Konsolen", singular: "Konsole", detail: "Hersteller" },
+  { value: "books", label: "Bücher", singular: "Buch", detail: "Autor" },
+  { value: "films", label: "Filme", singular: "Film", detail: "Regie" },
+] as const;
+
+export type CollectionType = (typeof COLLECTIONS)[number]["value"];
+const PREFIX = "__spielregal_collection:";
+
+// Keep existing games unchanged and store the category in the existing tags column.
+export function collectionOf(tags: readonly string[]): CollectionType {
+  for (const tag of tags) {
+    if (!tag.startsWith(PREFIX)) continue;
+    const type = COLLECTIONS.find((item) => item.value === tag.slice(PREFIX.length));
+    if (type) return type.value;
+  }
+  return "games";
+}
+
+export function visibleTags(tags: readonly string[]): string[] {
+  return tags.filter((tag) => !tag.startsWith(PREFIX));
+}
+
+export function withCollection(input: GameInput, collection: CollectionType): GameInput {
+  const tags = visibleTags(input.tags);
+  return { ...input, tags: collection === "games" ? tags : [...tags, PREFIX + collection] };
+}
+
+export function collectionStatusLabel(status: GameStatus, collection: CollectionType): string {
+  if (collection === "books") {
+    return { backlog: "Ungelesen", playing: "Lese ich", finished: "Gelesen", dropped: "Abgebrochen" }[status] ?? status;
+  }
+  if (collection === "films") {
+    return { backlog: "Ungesehen", playing: "Schaue ich", finished: "Gesehen", dropped: "Abgebrochen" }[status] ?? status;
+  }
+  if (collection === "consoles") {
+    return { backlog: "Geplant", playing: "In Gebrauch", finished: "In Sammlung", dropped: "Abgegeben" }[status] ?? status;
+  }
+  return { backlog: "Ungespielt", playing: "Läuft gerade", finished: "Durchgespielt", dropped: "Abgebrochen" }[status] ?? status;
+}

@@ -1,4 +1,7 @@
 import {
+  COLLECTIONS, collectionOf, collectionStatusLabel, withCollection, type CollectionType,
+} from "./collections";
+import {
   PLATFORM_SUGGESTIONS,
   STATUSES,
   parseTags,
@@ -126,6 +129,7 @@ export function parseImportRows(rows: readonly (readonly unknown[])[]): ParsedSh
   const isBackup = text(rows[0]?.[0]).toLowerCase() === "spielname" &&
     text(rows[0]?.[4]).toLowerCase() === "status" &&
     text(rows[0]?.[6]).toLowerCase() === "cover-url";
+  const hasCollection = isBackup && text(rows[0]?.[9]).toLowerCase() === "sammlung";
   rows.forEach((cells, index) => {
     const title = text(cells[0]);
     const formatText = text(cells[1]);
@@ -143,22 +147,25 @@ export function parseImportRows(rows: readonly (readonly unknown[])[]): ParsedSh
     const format: GameFormat =
       exactFormat(formatText) ??
       (/dig|download/i.test(formatText) || (!formatText && store) ? "digital" : "retail");
+    const collection: CollectionType = hasCollection
+      ? COLLECTIONS.find((entry) => entry.label.toLowerCase() === text(cells[9]).toLowerCase())?.value ?? "games"
+      : "games";
     entries.push({
       row: index + 1,
       missingPlatform: !platform,
-      input: normalizeGameInput({
+      input: withCollection(normalizeGameInput({
         title,
         platform: platform || UNKNOWN_PLATFORM,
         status: isBackup
           ? STATUSES.find((status) =>
-              [status.value.toLowerCase(), status.label.toLowerCase()].includes(text(cells[4]).toLowerCase()),
+              [status.value.toLowerCase(), status.label.toLowerCase(), collectionStatusLabel(status.value, collection).toLowerCase()].includes(text(cells[4]).toLowerCase()),
             )?.value ?? "backlog"
           : "backlog",
         format,
         service: store,
         tags: isBackup ? parseTags(text(cells[5])) : [],
         cover_url: isBackup ? text(cells[6]) || null : null,
-      }),
+      }), collection),
     });
   });
   return { entries, unreadable };
@@ -194,8 +201,8 @@ export function titlesOverlap(a: string, b: string): boolean {
   return containsAll(first, second) || containsAll(second, first);
 }
 
-function shelfKey(game: Pick<GameInput, "platform" | "format">): string {
-  return `${canonicalPlatform(game.platform).toLowerCase()}|${game.format}`;
+function shelfKey(game: Pick<GameInput, "platform" | "format"> & { tags?: string[] }): string {
+  return `${collectionOf(game.tags ?? [])}|${canonicalPlatform(game.platform).toLowerCase()}|${game.format}`;
 }
 
 interface OwnedGame {
@@ -212,7 +219,7 @@ interface OwnedGame {
  */
 export function planImport(
   entries: readonly ImportEntry[],
-  library: readonly Pick<Game, "title" | "platform" | "format">[],
+  library: readonly (Pick<Game, "title" | "platform" | "format"> & { tags?: string[] })[],
 ): ImportPlan {
   const shelves = new Map<string, OwnedGame[]>();
   for (const game of library) {
