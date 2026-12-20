@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { rankCoverHits } from "@/lib/covers";
-import { filterGames, normalizeGameInput, type Game } from "@/lib/games";
+import { filterGames, normalizeGameInput, toggleFilterValue, type Game } from "@/lib/games";
 
 const base: Game = {
   id: "1",
@@ -56,5 +56,20 @@ describe("filtering the collection", () => {
     expect(filterGames(games, { platform: "PC", service: "Game Pass" }).map((g) => g.id)).toEqual(["3"]);
     expect(filterGames(games, { tag: "Favorit" }).map((g) => g.id)).toEqual(["3"]);
     expect(filterGames(games, { status: "backlog", q: "zel" }).map((g) => g.id)).toEqual(["2"]);
+  });
+
+  it("matches any selection within a filter and all filter groups", () => {
+    expect(filterGames(games, { platform: ["PC", "Nintendo Switch"], status: ["finished", "playing"] })
+      .map((g) => g.id)).toEqual(["1", "3"]);
+    expect(filterGames(games, { tag: ["Favorit", "Unbekannt"], service: ["Steam", "Game Pass"] })
+      .map((g) => g.id)).toEqual(["3"]);
+    expect(filterGames(games, { platform: [], tag: [] })).toHaveLength(3);
+  });
+
+  it("toggles selections and accepts existing single-value links", () => {
+    expect(toggleFilterValue(undefined, "PC")).toEqual(["PC"]);
+    expect(toggleFilterValue("PC", "PlayStation 5")).toEqual(["PC", "PlayStation 5"]);
+    expect(toggleFilterValue(["PC", "PlayStation 5"], "PC")).toEqual(["PlayStation 5"]);
+    expect(toggleFilterValue(["PC"], "PC")).toEqual([]);
   });
 });

@@ -8,6 +8,8 @@ import {
 } from "@tanstack/react-router";
 import {
   BookOpen,
+  Check,
+  ChevronDown,
   Clapperboard,
   Gamepad2,
   Monitor,
@@ -41,6 +43,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
 import { addImportCovers } from "@/lib/import-covers";
 import {
@@ -56,7 +59,9 @@ import {
   STATUSES,
   countFacet,
   filterGames,
+  filterValues,
   normalizeGameInput,
+  toggleFilterValue,
   type Facet,
   type Game,
   type GameInput,
@@ -64,13 +69,14 @@ import {
 } from "@/lib/games";
 import { cn } from "@/lib/utils";
 
+const facetSearch = z.union([z.string(), z.array(z.string())]).optional();
 const searchSchema = z.object({
   q: z.string().optional(),
-  platform: z.string().optional(),
-  status: z.string().optional(),
-  format: z.string().optional(),
-  service: z.string().optional(),
-  tag: z.string().optional(),
+  platform: facetSearch,
+  status: facetSearch,
+  format: facetSearch,
+  service: facetSearch,
+  tag: facetSearch,
   view: z.string().optional(),
   category: z.enum(["games", "consoles", "books", "films"]).optional(),
 });
@@ -169,7 +175,7 @@ function CollectionPage() {
   const hasFilters = Object.values(activeFilters).some(Boolean);
   const missingCovers = games.filter((g) => !g.cover_url);
 
-  function setFilter(key: FilterKey | "q" | "view", value: string | undefined) {
+  function setFilter(key: "q" | "view", value: string | undefined) {
     void navigate({
       to: ".",
       search: (prev) => ({ ...prev, [key]: value || undefined }),
@@ -178,7 +184,18 @@ function CollectionPage() {
   }
 
   function toggle(key: FilterKey, value: string) {
-    setFilter(key, search[key] === value ? undefined : value);
+    void navigate({
+      to: ".",
+      search: (prev) => {
+        const selected = toggleFilterValue(prev[key], value);
+        return { ...prev, [key]: selected.length ? selected : undefined };
+      },
+      replace: true,
+    });
+  }
+
+  function clearFacet(key: FilterKey) {
+    void navigate({ to: ".", search: (prev) => ({ ...prev, [key]: undefined }), replace: true });
   }
 
   const save = useMutation({
@@ -305,12 +322,14 @@ function CollectionPage() {
             active={search.status}
             label={(value) => collectionStatusLabel(value as GameStatus, category)}
             onToggle={(v) => toggle("status", v)}
+            onClear={() => clearFacet("status")}
           />
           <FacetGroup
             title={definition.detail}
             facets={facets.platform}
             active={search.platform}
             onToggle={(v) => toggle("platform", v)}
+            onClear={() => clearFacet("platform")}
           />
           <FacetGroup
             title="Format"
@@ -318,18 +337,21 @@ function CollectionPage() {
             active={search.format}
             label={(v) => (v === "retail" ? (category === "games" ? FORMAT_LABELS.retail : "Physisch") : FORMAT_LABELS.digital)}
             onToggle={(v) => toggle("format", v)}
+            onClear={() => clearFacet("format")}
           />
           <FacetGroup
             title="Dienst"
             facets={facets.service}
             active={search.service}
             onToggle={(v) => toggle("service", v)}
+            onClear={() => clearFacet("service")}
           />
           <FacetGroup
             title="Eigene Kategorien"
             facets={facets.tag}
             active={search.tag}
             onToggle={(v) => toggle("tag", v)}
+            onClear={() => clearFacet("tag")}
           />
           <section aria-label="Excel" className="grid gap-2 border-t pt-4">
             <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Excel</h2>
@@ -351,7 +373,7 @@ function CollectionPage() {
             <div className="flex flex-wrap items-center gap-2">
               {hasFilters && (
                 <Button asChild variant="ghost" size="sm">
-                  <Link to="/sammlung" search={view ? { view } : {}}>
+                  <Link to="/sammlung" search={{ ...(view ? { view } : {}), ...(category !== "games" ? { category } : {}) }}>
                     Filter zurücksetzen
                   </Link>
                 </Button>
@@ -505,36 +527,59 @@ function FacetGroup({
   active,
   label,
   onToggle,
+  onClear,
 }: {
   title: string;
   facets: Facet[];
-  active: string | undefined;
+  active: string | string[] | undefined;
   label?: (value: string) => string;
   onToggle: (value: string) => void;
+  onClear: () => void;
 }) {
   if (facets.length === 0) return null;
+  const selected = filterValues(active);
+  const displayLabel = (value: string) => label ? label(value) : value;
+  const summary = selected.length === 0 ? "Alle" : selected.length === 1
+    ? displayLabel(selected[0]!) : `${selected.length} ausgewählt`;
   return (
-    <div role="group" aria-label={title}>
+    <div>
       <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">{title}</h2>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {facets.map((facet) => (
-          <button
-            key={facet.value}
-            type="button"
-            aria-pressed={active === facet.value}
-            onClick={() => onToggle(facet.value)}
-            className={cn(
-              "inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors",
-              active === facet.value
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border hover:bg-accent",
-            )}
-          >
-            <span className="truncate">{label ? label(facet.value) : facet.value}</span>
-            <span className="font-mono text-xs opacity-70">{facet.count}</span>
-          </button>
-        ))}
-      </div>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="outline" aria-label={`${title}: ${summary}`}
+            className="mt-2 w-full justify-between gap-2 font-normal">
+            <span className="truncate">{summary}</span>
+            <ChevronDown className="shrink-0 opacity-70" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-2">
+          <div role="group" aria-label={title} className="grid max-h-64 gap-0.5 overflow-y-auto">
+            {facets.map((facet) => {
+              const checked = selected.includes(facet.value);
+              return (
+                <button key={facet.value} type="button" role="checkbox" aria-checked={checked}
+                  onClick={() => onToggle(facet.value)}
+                  className="flex items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+                  <span className={cn("flex size-4 shrink-0 items-center justify-center rounded border",
+                    checked ? "border-primary bg-primary text-primary-foreground" : "border-input")}>
+                    {checked && <Check className="size-3" />}
+                  </span>
+                  <span className="min-w-0 flex-1 break-words">{displayLabel(facet.value)}</span>
+                  <span className="font-mono text-xs text-muted-foreground">{facet.count}</span>
+                </button>
+              );
+            })}
+          </div>
+          {selected.length > 0 && (
+            <div className="mt-2 border-t pt-2">
+              <button type="button" className="w-full rounded-sm px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent"
+                onClick={onClear}>
+                Auswahl löschen
+              </button>
+            </div>
+          )}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

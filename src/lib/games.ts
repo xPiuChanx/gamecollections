@@ -75,11 +75,20 @@ export interface Game extends GameInput {
 
 export interface GameFilters {
   q?: string | undefined;
-  platform?: string | undefined;
-  status?: string | undefined;
-  format?: string | undefined;
-  service?: string | undefined;
-  tag?: string | undefined;
+  platform?: string | string[] | undefined;
+  status?: string | string[] | undefined;
+  format?: string | string[] | undefined;
+  service?: string | string[] | undefined;
+  tag?: string | string[] | undefined;
+}
+
+export function filterValues(value: string | string[] | undefined): string[] {
+  return value === undefined ? [] : Array.isArray(value) ? value.filter(Boolean) : value ? [value] : [];
+}
+
+export function toggleFilterValue(value: string | string[] | undefined, option: string): string[] {
+  const selected = filterValues(value);
+  return selected.includes(option) ? selected.filter((item) => item !== option) : [...selected, option];
 }
 
 export function statusLabel(status: string): string {
@@ -115,13 +124,18 @@ export function normalizeGameInput(input: GameInput): GameInput {
 
 export function filterGames(games: Game[], filters: GameFilters): Game[] {
   const q = filters.q?.trim().toLowerCase();
+  const platform = filterValues(filters.platform);
+  const status = filterValues(filters.status);
+  const format = filterValues(filters.format);
+  const service = filterValues(filters.service);
+  const tag = filterValues(filters.tag);
   return games.filter((game) => {
     if (q && !game.title.toLowerCase().includes(q)) return false;
-    if (filters.platform && game.platform !== filters.platform) return false;
-    if (filters.status && game.status !== filters.status) return false;
-    if (filters.format && game.format !== filters.format) return false;
-    if (filters.service && game.service !== filters.service) return false;
-    if (filters.tag && !game.tags.includes(filters.tag)) return false;
+    if (platform.length && !platform.includes(game.platform)) return false;
+    if (status.length && !status.includes(game.status)) return false;
+    if (format.length && !format.includes(game.format)) return false;
+    if (service.length && (!game.service || !service.includes(game.service))) return false;
+    if (tag.length && !tag.some((value) => game.tags.includes(value))) return false;
     return true;
   });
 }
