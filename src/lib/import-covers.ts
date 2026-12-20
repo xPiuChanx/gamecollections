@@ -1,4 +1,6 @@
-import { collectionOf } from "./collections";
+import { bookEans, bookIsbns, collectionOf } from "./collections";
+import { bookTitleScore } from "./collection-lookup";
+import { lookupBarcode } from "./barcode.functions";
 import { searchBookCovers, searchFilmCovers } from "./collection-covers";
 import { searchCoversFor } from "./covers";
 import { searchGameCovers } from "./game-covers";
@@ -30,12 +32,30 @@ export async function prepareSteamImportCovers(rows: readonly GameInput[]): Prom
   return result;
 }
 
-/** Search using the title while leaving the imported title itself unchanged. */
+/** Prefer the edition's barcode when looking for a book cover. */
+export async function findBookCoverByIdentifiers(game: GameInput, signal?: AbortSignal): Promise<string | null> {
+  const isbns = bookIsbns(game.tags);
+  const codes = [...isbns, ...bookEans(game.tags)];
+  for (const code of codes.slice(0, 4)) {
+    if (signal?.aborted) return null;
+    try {
+      const hits = await lookupBarcode({ data: { code, collection: "books" } });
+      if (signal?.aborted) return null;
+      const hit = hits.find((entry) => entry.cover && (isbns.includes(code) || bookTitleScore(game.title, entry.title) > 0));
+      if (hit?.cover) return hit.cover;
+    } catch { /* Continue with the next identifier or title search. */ }
+  }
+  return null;
+}
+
+/** Search while leaving the imported title itself unchanged. */
 export async function findImportCover(game: GameInput, signal?: AbortSignal): Promise<string | null> {
   const title = game.title.replace(/^[^\p{L}\p{N}]+/u, "").trim();
   if (!title) return null;
   const category = collectionOf(game.tags);
   if (category === "books") {
+    const cover = await findBookCoverByIdentifiers(game, signal);
+    if (cover || signal?.aborted) return cover;
     return (await searchBookCovers(title, signal))[0]?.url ?? null;
   }
   if (category === "films") {
@@ -52,9 +72,11 @@ export async function addImportCovers(
   rows: readonly GameInput[],
   onProgress: (progress: CoverProgress) => void,
   findCover: (game: GameInput, signal?: AbortSignal) => Promise<string | null> = findImportCover,
+  preferBookIdentifiers = false,
 ): Promise<{ rows: GameInput[]; found: number; missing: number }> {
   const result = rows.map((row) => ({ ...row }));
-  const pending = result.flatMap((row, index) => row.cover_url ? [] : [index]);
+  const pending = result.flatMap((row, index) => !row.cover_url || (preferBookIdentifiers &&
+    collectionOf(row.tags) === "books" && (bookIsbns(row.tags).length || bookEans(row.tags).length)) ? [index] : []);
   let next = 0;
   let done = 0;
   let found = 0;
@@ -68,7 +90,9 @@ export async function addImportCovers(
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 15000);
       try {
-        const cover = await findCover(row, controller.signal);
+        const cover = row.cover_url && preferBookIdentifiers
+          ? await findBookCoverByIdentifiers(row, controller.signal)
+          : await findCover(row, controller.signal);
         if (cover) {
           row.cover_url = cover;
           found++;
@@ -84,5 +108,5 @@ export async function addImportCovers(
     }
   }
   await Promise.all(Array.from({ length: Math.min(3, total) }, () => worker()));
-  return { rows: result, found, missing: total - found };
+  return { rows: result, found, missing: result.filter((row) => !row.cover_url).length };
 }

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { gamesQueryOptions } from "@/lib/games-queries";
-import { addImportCovers, type CoverProgress } from "@/lib/import-covers";
+import { addImportCovers, findBookCoverByIdentifiers, findImportCover, type CoverProgress } from "@/lib/import-covers";
 import { parseReadoLibrary } from "@/lib/reado-import";
 import type { Game } from "@/lib/games";
 
@@ -49,14 +49,14 @@ function ReadoImportForm({ books, onClose, busy, setBusy }: {
   }
 
   async function importBooks() {
-    if (!plan || (!plan.books.length && !(replaceCovers && plan.coverUpdates.length)) || busy) return;
+    if (!plan || (!plan.books.length && !(replaceCovers && (plan.coverUpdates.length || plan.identifierUpdates.length))) || busy) return;
     setBusy(true);
     setError("");
     let saved = 0;
     let updated = 0;
     try {
       const inputs = plan.books.map((book) => book.input);
-      const rows = searchCovers ? (await addImportCovers(inputs, setProgress)).rows : inputs;
+      const rows = searchCovers ? (await addImportCovers(inputs, setProgress, undefined, true)).rows : inputs;
       for (let start = 0; start < rows.length; start += 50) {
         setSaving(`Speichern: ${saved} von ${rows.length}`);
         const batch = rows.slice(start, start + 50);
@@ -69,7 +69,25 @@ function ReadoImportForm({ books, onClose, busy, setBusy }: {
         if (failed) throw failed;
         updated++;
       }
-      if (updated) toast.success(`${updated} Cover aus READO übernommen.`);
+      if (replaceCovers) for (const entry of plan.identifierUpdates) {
+        let cover: string | null = null;
+        if (searchCovers && entry.searchCover) {
+          setSaving(`Buchcover suchen: ${updated + 1} von ${plan.identifierUpdates.length}`);
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 15000);
+          try {
+            cover = plan.coverUpdates.some((update) => update.id === entry.id)
+              ? await findBookCoverByIdentifiers(entry.input, controller.signal)
+              : await findImportCover(entry.input, controller.signal);
+          } catch { /* Keep the existing cover. */ }
+          finally { clearTimeout(timeout); }
+        }
+        const { error: failed } = await supabase.from("games")
+          .update({ tags: entry.input.tags, ...(cover ? { cover_url: cover } : {}) }).eq("id", entry.id);
+        if (failed) throw failed;
+        updated++;
+      }
+      if (updated) toast.success(`${updated} Einträge aus READO aktualisiert.`);
       if (saved) toast.success(`${saved} Bücher aus READO importiert.`);
       onClose();
     } catch {
@@ -99,10 +117,10 @@ function ReadoImportForm({ books, onClose, busy, setBusy }: {
       {name && <p className="truncate text-sm text-muted-foreground">{name}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {plan && <>
-        {plan.coverUpdates.length > 0 && <label className="flex items-center gap-2 text-sm">
+        {(plan.coverUpdates.length > 0 || plan.identifierUpdates.length > 0) && <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={replaceCovers} disabled={busy}
             onChange={(event) => setReplaceCovers(event.target.checked)} />
-          READO-Cover bei {plan.coverUpdates.length} vorhandenen Büchern übernehmen (ersetzt deren Cover)
+          EAN/ISBN und Cover bei vorhandenen Büchern aktualisieren (gefundenes Cover ersetzt das bisherige)
         </label>}
         <p className="text-sm">{plan.books.length} neu · {plan.duplicates} Duplikate übersprungen
           {plan.missingTitles > 0 ? ` · ${plan.missingTitles} ohne Titel` : ""}</p>
@@ -114,7 +132,7 @@ function ReadoImportForm({ books, onClose, busy, setBusy }: {
         </details>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={searchCovers} disabled={busy} onChange={(event) => setSearchCovers(event.target.checked)} />
-          Fehlende Cover automatisch suchen
+          Cover automatisch suchen, bevorzugt anhand von EAN/ISBN
         </label>
       </>}
       {busy && <p role="status" className="text-sm text-muted-foreground">
@@ -124,8 +142,8 @@ function ReadoImportForm({ books, onClose, busy, setBusy }: {
     </div>
     <DialogFooter>
       <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>Abbrechen</Button>
-      <Button type="button" disabled={busy || !plan || (!plan.books.length && !(replaceCovers && plan.coverUpdates.length))} onClick={() => void importBooks()}>
-        {busy ? "Importiert …" : plan?.books.length ? `${plan.books.length} Bücher importieren` : "Cover übernehmen"}
+      <Button type="button" disabled={busy || !plan || (!plan.books.length && !(replaceCovers && (plan.coverUpdates.length || plan.identifierUpdates.length)))} onClick={() => void importBooks()}>
+        {busy ? "Importiert …" : plan?.books.length ? `${plan.books.length} Bücher importieren` : "Einträge aktualisieren"}
       </Button>
     </DialogFooter>
   </DialogContent>;

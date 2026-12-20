@@ -10,7 +10,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  COLLECTIONS, bookIsbns, collectionStatus, collectionStatuses, collectionStatusLabel, filmYear, visibleTags, withCollection, withFilmYear, withBookIsbns,
+  COLLECTIONS, bookEans, bookIsbns, collectionStatus, collectionStatuses, collectionStatusLabel, filmYear, visibleTags, withCollection, withFilmYear, withBookIsbns, withBookEans,
   type CollectionType,
 } from "@/lib/collections";
 import {
@@ -175,7 +175,8 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange, scanned }: P
       tags: parseTags(tags), cover_url: cover.trim() || null,
     }, collection);
     onSave(collection === "films" ? withFilmYear(input, year) : collection === "books"
-      ? withBookIsbns(input, item?.title === title.trim() ? bookIsbns(item.tags) : scanned?.isbn ? [scanned.isbn] : []) : input);
+      ? withBookEans(withBookIsbns(input, item?.title === title.trim() ? bookIsbns(item.tags) : scanned?.isbn ? [scanned.isbn] : []),
+        item?.title === title.trim() ? bookEans(item.tags) : []) : input);
   }
   return (
     <form onSubmit={submit} className="grid gap-4">

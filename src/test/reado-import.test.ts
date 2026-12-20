@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookIsbns, collectionOf, visibleTags } from "../lib/collections";
+import { bookEans, bookIsbns, collectionOf, visibleTags, withCollection } from "../lib/collections";
 import { parseReadoLibrary, readoCoverUrl } from "../lib/reado-import";
 import type { Game } from "../lib/games";
 
@@ -18,6 +18,27 @@ const sample = {
 };
 
 describe("READO import", () => {
+  it("imports valid EANs and ISBNs and keeps them hidden when editing categories", () => {
+    const source = { library: { books: [{ title: "Test", authors: ["Autor"],
+      identifiers: [{ kind: "isbn", value: "9780306406157" }, { kind: "ean", value: "4006381333931" }],
+      ean: "invalid" }] } };
+    const input = parseReadoLibrary(source, []).books[0]!.input;
+    expect(bookIsbns(input.tags)).toEqual(["9780306406157"]);
+    expect(bookEans(input.tags)).toEqual(["4006381333931"]);
+    expect(bookEans(withCollection(input, "books").tags)).toEqual(["4006381333931"]);
+    expect(visibleTags(input.tags)).toEqual([]);
+  });
+
+  it("adds identifiers to a uniquely matched existing book on reimport", () => {
+    const source = { library: { books: [{ title: "Test", authors: ["Autor"], ean: "4006381333931" }] } };
+    const input = parseReadoLibrary({ library: { books: [{ title: "Test", authors: ["Autor"] }] } }, []).books[0]!.input;
+    const existing = [{ ...input, id: "1", created_at: "" }];
+    const result = parseReadoLibrary(source, existing);
+    expect(result.books).toHaveLength(0);
+    expect(result.identifierUpdates).toHaveLength(1);
+    expect(bookEans(result.identifierUpdates[0]!.input.tags)).toEqual(["4006381333931"]);
+    expect(result.identifierUpdates[0]!.searchCover).toBe(true);
+  });
   it("uses the cover URL supplied by READO, including nested image URLs", () => {
     expect(readoCoverUrl({ coverUrl: "https://example.com/book.jpg" })).toBe("https://example.com/book.jpg");
     expect(readoCoverUrl({ cover: { url: "https://example.com/edition.jpg" } })).toBe("https://example.com/edition.jpg");

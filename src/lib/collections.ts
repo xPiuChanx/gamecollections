@@ -1,4 +1,5 @@
 import { STATUSES, type GameInput, type GameStatus } from "./games";
+import { splitBookCodes } from "./book-identifiers";
 
 export const COLLECTIONS = [
   { value: "games", label: "Videospiele", singular: "Videospiel", detail: "Plattform" },
@@ -11,6 +12,7 @@ export type CollectionType = (typeof COLLECTIONS)[number]["value"];
 const PREFIX = "__spielregal_collection:";
 const YEAR_PREFIX = "__spielregal_film_year:";
 const ISBN_PREFIX = "__spielregal_isbn:";
+const EAN_PREFIX = "__spielregal_ean:";
 
 // Keep existing games unchanged and store the category in the existing tags column.
 export function collectionOf(tags: readonly string[]): CollectionType {
@@ -23,7 +25,17 @@ export function collectionOf(tags: readonly string[]): CollectionType {
 }
 
 export function visibleTags(tags: readonly string[]): string[] {
-  return tags.filter((tag) => !tag.startsWith(PREFIX) && !tag.startsWith(YEAR_PREFIX) && !tag.startsWith(ISBN_PREFIX));
+  return tags.filter((tag) => !tag.startsWith(PREFIX) && !tag.startsWith(YEAR_PREFIX) && !tag.startsWith(ISBN_PREFIX) && !tag.startsWith(EAN_PREFIX));
+}
+
+export function bookEans(tags: readonly string[]): string[] {
+  return splitBookCodes(tags.filter((tag) => tag.startsWith(EAN_PREFIX)).map((tag) => tag.slice(EAN_PREFIX.length))).eans;
+}
+
+export function withBookEans(input: GameInput, eans: readonly string[]): GameInput {
+  const tags = input.tags.filter((tag) => !tag.startsWith(EAN_PREFIX));
+  const codes = splitBookCodes(eans);
+  return { ...input, tags: [...tags, ...codes.eans.map((ean) => EAN_PREFIX + ean)] };
 }
 
 export function bookIsbns(tags: readonly string[]): string[] {
@@ -50,7 +62,7 @@ export function withFilmYear(input: GameInput, year: string): GameInput {
 export function withCollection(input: GameInput, collection: CollectionType): GameInput {
   const tags = visibleTags(input.tags);
   const result = { ...input, tags: collection === "games" ? tags : [...tags, PREFIX + collection] };
-  if (collection === "books") return withBookIsbns(result, bookIsbns(input.tags));
+  if (collection === "books") return withBookEans(withBookIsbns(result, bookIsbns(input.tags)), bookEans(input.tags));
   return collection === "films" ? withFilmYear(result, filmYear(input.tags)) : result;
 }
 

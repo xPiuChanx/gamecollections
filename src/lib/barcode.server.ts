@@ -11,8 +11,13 @@ export async function findBarcodeProducts(code: string, collection: ScannableCol
   const normalized = normalizeBarcode(code);
   if (!normalized) throw new Error("Ungültiger Barcode");
 
-  if (collection === "books") {
-    if (!/^(978|979)[0-9]{10}$/.test(normalized)) return [];
+  if (collection === "books" && /^(978|979)[0-9]{10}$/.test(normalized)) {
+    const coverUrl = `https://covers.openlibrary.org/b/isbn/${normalized}-L.jpg?default=false`;
+    let editionCover = false;
+    try {
+      const response = await fetch(coverUrl, { method: "HEAD", signal: AbortSignal.timeout(6000) });
+      editionCover = response.ok && (response.headers.get("content-type") ?? "").startsWith("image/");
+    } catch { /* Continue with the catalogues. */ }
     let hits: BarcodeHit[] = [];
     try {
       const params = new URLSearchParams({ isbn: normalized, fields: "title,author_name,cover_i", limit: "5" });
@@ -22,11 +27,11 @@ export async function findBarcodeProducts(code: string, collection: ScannableCol
         hits = (body.docs ?? []).flatMap((doc): BarcodeHit[] => doc.title ? [{
           title: doc.title, isbn: normalized,
           ...(doc.author_name?.length ? { detail: doc.author_name.join(", ") } : {}),
-          ...(doc.cover_i ? { cover: `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg?default=false` } : {}),
+          ...(editionCover ? { cover: coverUrl } : doc.cover_i ? { cover: `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg?default=false` } : {}),
         }] : []);
       }
     } catch { /* Try the German catalogue if Open Library is unavailable. */ }
-    if (hits.some((hit) => hit.cover)) return hits;
+    if (editionCover && hits.length) return hits;
     try {
       const { searchDnb } = await import("./dnb.server");
       const books = await searchDnb(normalized, normalized);

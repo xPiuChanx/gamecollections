@@ -21,24 +21,25 @@ describe("barcode scanning", () => {
   });
 
   it("looks up books by ISBN and retains author and cover", async () => {
-    const fetch = vi.fn().mockResolvedValue({
-      ok: true, json: async () => ({ docs: [{ title: "Fantastic Mr. Fox", author_name: ["Roald Dahl"], cover_i: 123 }] }),
-    });
+    const fetch = vi.fn(async (_url: string, options?: RequestInit) => options?.method === "HEAD"
+      ? { ok: false, headers: new Headers() }
+      : { ok: true, json: async () => ({ docs: [{ title: "Fantastic Mr. Fox", author_name: ["Roald Dahl"], cover_i: 123 }] }) });
     vi.stubGlobal("fetch", fetch);
     expect(await findBarcodeProducts("9780140328721", "books")).toEqual([{
       title: "Fantastic Mr. Fox", detail: "Roald Dahl", isbn: "9780140328721",
       cover: "https://covers.openlibrary.org/b/id/123-M.jpg?default=false",
     }]);
-    expect(String(fetch.mock.calls[0]?.[0])).toContain("isbn=9780140328721");
+    expect(String(fetch.mock.calls[1]?.[0])).toContain("isbn=9780140328721");
   });
 
-  it("maps product results for games and rejects non-ISBN book codes", async () => {
+  it("maps product results for games and non-ISBN book codes", async () => {
     const fetch = vi.fn().mockResolvedValue({
       ok: true, json: async () => ({ items: [{ title: "Skyrim - PS5", images: ["https://example.com/cover.jpg"] }] }),
     });
     vi.stubGlobal("fetch", fetch);
-    expect(await findBarcodeProducts("036000291452", "books")).toEqual([]);
-    expect(fetch).not.toHaveBeenCalled();
+    expect(await findBarcodeProducts("036000291452", "books")).toEqual([{
+      title: "Skyrim", cover: "https://example.com/cover.jpg",
+    }]);
     expect(await findBarcodeProducts("036000291452", "games")).toEqual([{
       title: "Skyrim", detail: "PlayStation 5", cover: "https://example.com/cover.jpg",
     }]);

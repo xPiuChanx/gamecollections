@@ -1,4 +1,5 @@
-import { bookIsbns, withBookIsbns, withCollection } from "./collections";
+import { bookEans, bookIsbns, withBookEans, withBookIsbns, withCollection } from "./collections";
+import { splitBookCodes } from "./book-identifiers";
 import { normalizeGameInput, parseTags, type Game, type GameInput, type GameStatus } from "./games";
 
 interface JsonObject {
@@ -10,6 +11,17 @@ interface JsonObject {
   title?: unknown;
   authors?: unknown;
   identifiers?: unknown;
+  isbn?: unknown;
+  isbn10?: unknown;
+  isbn13?: unknown;
+  isbns?: unknown;
+  ean?: unknown;
+  ean13?: unknown;
+  eans?: unknown;
+  barcode?: unknown;
+  barcodes?: unknown;
+  code?: unknown;
+  number?: unknown;
   kind?: unknown;
   value?: unknown;
   status?: unknown;
@@ -73,6 +85,23 @@ export interface ReadoImport {
   missingTitles: number;
   duplicates: number;
   coverUpdates: { id: string; title: string; cover_url: string }[];
+  identifierUpdates: { id: string; input: GameInput; searchCover: boolean }[];
+}
+
+function readoCodes(book: JsonObject) {
+  const values: unknown[] = [];
+  function collect(value: unknown) {
+    if (Array.isArray(value)) { value.forEach(collect); return; }
+    if (value !== null && typeof value === "object") {
+      const id = object(value);
+      [id.value, id.code, id.number, id.isbn, id.isbn10, id.isbn13, id.ean, id.ean13].forEach(collect);
+      return;
+    }
+    values.push(value);
+  }
+  [book.identifiers, book.isbn, book.isbn10, book.isbn13, book.isbns, book.ean,
+    book.ean13, book.eans, book.barcode, book.barcodes].forEach(collect);
+  return splitBookCodes(values);
 }
 
 /** Read only the library and the fields needed for the collection. */
@@ -84,17 +113,18 @@ export function parseReadoLibrary(value: unknown, existing: readonly Game[]): Re
     const tag = object(raw);
     if (text(tag.id) && text(tag.name)) tags.set(text(tag.id), text(tag.name));
   }
-  const isbnSeen = new Set(existing.flatMap((book) => bookIsbns(book.tags).map(isbnKey)).filter(Boolean));
+  const codeSeen = new Set(existing.flatMap((book) => [...bookIsbns(book.tags).map(isbnKey), ...bookEans(book.tags)]).filter(Boolean));
   const titleSeen = new Set(existing.map((book) => normalized(book.title) + "|" + normalized(book.platform)));
   const coverUpdates: ReadoImport["coverUpdates"] = [];
+  const identifierUpdates: ReadoImport["identifierUpdates"] = [];
   const updatedIds = new Set<string>();
-  const existingByIsbn = new Map<string, Game[]>();
+  const existingByCode = new Map<string, Game[]>();
   const existingByTitle = new Map<string, Game[]>();
   for (const book of existing) {
     const key = normalized(book.title) + "|" + normalized(book.platform);
     existingByTitle.set(key, [...(existingByTitle.get(key) ?? []), book]);
-    for (const isbn of new Set(bookIsbns(book.tags).map(isbnKey).filter(Boolean))) {
-      existingByIsbn.set(isbn, [...(existingByIsbn.get(isbn) ?? []), book]);
+    for (const code of new Set([...bookIsbns(book.tags).map(isbnKey), ...bookEans(book.tags)].filter(Boolean))) {
+      existingByCode.set(code, [...(existingByCode.get(code) ?? []), book]);
     }
   }
   const books: ReadoBook[] = [];
@@ -105,38 +135,39 @@ export function parseReadoLibrary(value: unknown, existing: readonly Game[]): Re
     const title = text(book.title);
     if (!title) { missingTitles++; return; }
     const authors = Array.isArray(book.authors) ? book.authors.map(text).filter(Boolean).join(", ") : text(book.authors);
-    const isbns = Array.isArray(book.identifiers) ? [...new Set(book.identifiers.flatMap((rawId) => {
-      const id = object(rawId);
-      const isbn = text(id.kind).toLowerCase() === "isbn" ? isbnKey(text(id.value)) : "";
-      return isbn ? [isbn] : [];
-    }))] : [];
+    const { isbns, eans } = readoCodes(book);
+    const codes = [...isbns, ...eans];
     const titleKey = normalized(title) + "|" + normalized(authors || "Unbekannt");
     const coverUrl = readoCoverUrl(raw);
-    if (isbns.some((isbn) => isbnSeen.has(isbn)) || titleSeen.has(titleKey)) {
+    if (codes.some((code) => codeSeen.has(code)) || titleSeen.has(titleKey)) {
       duplicates++;
-      if (coverUrl) {
-        const byIsbn = [...new Set(isbns.flatMap((isbn) => existingByIsbn.get(isbn) ?? []))];
-        const matches = byIsbn.length ? byIsbn : existingByTitle.get(titleKey) ?? [];
+      {
+        const byCode = [...new Set(codes.flatMap((code) => existingByCode.get(code) ?? []))];
+        const matches = byCode.length ? byCode : existingByTitle.get(titleKey) ?? [];
         const match = matches.length === 1 ? matches[0] : undefined;
-        if (match && match.cover_url !== coverUrl && !updatedIds.has(match.id)) {
-          coverUpdates.push({ id: match.id, title: match.title, cover_url: coverUrl });
+        if (match && !updatedIds.has(match.id) && (codes.length || (coverUrl && match.cover_url !== coverUrl))) {
+          if (coverUrl && match.cover_url !== coverUrl) coverUpdates.push({ id: match.id, title: match.title, cover_url: coverUrl });
+          if (codes.length) {
+            const input = withBookEans(withBookIsbns(match, [...bookIsbns(match.tags), ...isbns]), [...bookEans(match.tags), ...eans]);
+            identifierUpdates.push({ id: match.id, input, searchCover: true });
+          }
           updatedIds.add(match.id);
         }
       }
       return;
     }
-    isbns.forEach((isbn) => isbnSeen.add(isbn));
+    codes.forEach((code) => codeSeen.add(code));
     titleSeen.add(titleKey);
     const status: GameStatus = book.status === "completed" ? "finished"
       : book.status === "reading" ? "playing" : book.status === "abandoned" ? "dropped" : "backlog";
     const assigned = Object.keys(object(book.tagAssignments)).flatMap((id) => tags.get(id) ? [tags.get(id)!] : []);
     const categories = parseTags([...assigned, ...(book.status === "wishlist" ? ["Wunschliste"] : [])].join(","));
     const format = /^(ebook|e-book|digital|audiobook)$/i.test(text(book.format)) ? "digital" : "retail";
-    const input = withBookIsbns(withCollection(normalizeGameInput({
+    const input = withBookEans(withBookIsbns(withCollection(normalizeGameInput({
       title, platform: authors || "Unbekannt", status, format, service: null,
       tags: categories, cover_url: coverUrl,
-    }), "books"), isbns);
+    }), "books"), isbns), eans);
     books.push({ row: index + 1, input, isbns });
   });
-  return { books, missingTitles, duplicates, coverUpdates };
+  return { books, missingTitles, duplicates, coverUpdates, identifierUpdates };
 }
