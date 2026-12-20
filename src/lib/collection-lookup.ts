@@ -97,10 +97,11 @@ export async function searchFilms(title: string, signal?: AbortSignal): Promise<
       const id = claim.mainsnak?.datavalue?.value?.id;
       return id ? [id] : [];
     });
-    if (!directorIds.length || !hit.label) return [];
+    if (!hit.label) return [];
     const time = claims?.["P577"]?.[0]?.mainsnak?.datavalue?.value?.time;
     const year = time?.match(/^\+(\d{4})/)?.[1];
     const poster: unknown = claims?.["P3383"]?.[0]?.mainsnak?.datavalue?.value;
+    if (!directorIds.length && typeof poster !== "string") return [];
     return [{
       key: hit.id, title: hit.label, directors: directorIds,
       ...(year ? { year: Number(year) } : {}),
@@ -112,9 +113,9 @@ export async function searchFilms(title: string, signal?: AbortSignal): Promise<
   });
   if (!films.length) return [];
   const ids = [...new Set(films.flatMap((film) => film.directors))];
-  const labels = await wikidata({
+  const labels = ids.length ? await wikidata({
     action: "wbgetentities", ids: ids.join("|"), props: "labels", languages: "de|en",
-  }, signal);
+  }, signal) : { entities: {} as Record<string, Entity> };
   const wanted = normalized(title);
   return films.map((film) => ({
     ...film,

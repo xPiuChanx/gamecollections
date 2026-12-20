@@ -1,5 +1,5 @@
 import { collectionOf } from "./collections";
-import { searchBooks, searchFilms } from "./collection-lookup";
+import { searchBookCovers, searchFilmCovers } from "./collection-covers";
 import { searchCoversFor } from "./covers";
 import { searchGameCovers } from "./game-covers";
 import type { GameInput } from "./games";
@@ -16,22 +16,10 @@ export async function findImportCover(game: GameInput, signal?: AbortSignal): Pr
   if (!title) return null;
   const category = collectionOf(game.tags);
   if (category === "books") {
-    try {
-      const books = await searchBooks(title, signal);
-      if (books[0]?.cover) return books[0].cover;
-    } catch (error) {
-      if (signal?.aborted) throw error;
-    }
-    return (await searchCoversFor(title, "book", signal))[0]?.url ?? null;
+    return (await searchBookCovers(title, signal))[0]?.url ?? null;
   }
   if (category === "films") {
-    try {
-      const films = await searchFilms(title, signal);
-      if (films[0]?.cover) return films[0].cover;
-    } catch (error) {
-      if (signal?.aborted) throw error;
-    }
-    return (await searchCoversFor(title, "film", signal))[0]?.url ?? null;
+    return (await searchFilmCovers(title, signal))[0]?.url ?? null;
   }
   const hits = category === "consoles"
     ? await searchCoversFor(title, "video game console", signal)

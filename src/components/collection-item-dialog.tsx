@@ -16,6 +16,7 @@ import {
 import {
   searchBooks, searchConsoleManufacturer, searchFilms, type BookHit, type FilmHit,
 } from "@/lib/collection-lookup";
+import { bookCoverHits, filmCoverHits, preferWikipediaCovers } from "@/lib/collection-covers";
 import { searchCoversFor, type CoverHit } from "@/lib/covers";
 import { parseTags, type Game, type GameInput, type GameStatus, type GameFormat } from "@/lib/games";
 
@@ -74,14 +75,7 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
           const first = books[0];
           setBookChoice(first?.key ?? "");
           if (first && !detailEdited.current) setDetail(first.authors.join(", "));
-          const covers = books.flatMap((book) => book.cover ? [{ title: book.title, url: book.cover }] : []);
-          if (covers.length) {
-            setHits(covers);
-            if (!coverEdited.current) setCover(first?.cover ?? "");
-            if (!first?.cover) await findCovers("book");
-          } else {
-            await findCovers("book");
-          }
+          await showPreferredCovers("book", bookCoverHits(books));
         } else if (collection === "films") {
           let films: FilmHit[] = [];
           try { films = await searchFilms(query, signal); } catch { /* Cover search can still work. */ }
@@ -90,13 +84,7 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
           const first = films[0];
           setFilmChoice(first?.key ?? "");
           if (first && !detailEdited.current) setDetail(first.directors.join(", "));
-          const posters = films.flatMap((film) => film.cover ? [{ title: film.title, url: film.cover }] : []);
-          if (posters.length) setHits(posters);
-          if (first?.cover) {
-            if (!coverEdited.current) setCover(first.cover);
-          } else {
-            await findCovers("film");
-          }
+          await showPreferredCovers("film", filmCoverHits(films));
         } else {
           await Promise.all([
             (async () => {
@@ -108,6 +96,14 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
             findCovers("video game console"),
           ]);
         }
+      }
+      async function showPreferredCovers(kind: "book" | "film", fallback: CoverHit[]) {
+        try {
+          const found = await preferWikipediaCovers(query, kind, async () => fallback, signal);
+          if (signal.aborted) return;
+          setHits(found);
+          if (!coverEdited.current) setCover(found[0]?.url ?? "");
+        } catch { /* A missing online cover does not prevent saving. */ }
       }
       async function findCovers(kind: string) {
         try {
