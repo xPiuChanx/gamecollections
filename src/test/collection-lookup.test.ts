@@ -1,9 +1,35 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { searchBooks, searchConsoleManufacturer, searchFilms } from "@/lib/collection-lookup";
+import { bookTitleScore, searchBooks, searchConsoleManufacturer, searchFilms } from "@/lib/collection-lookup";
+import { parseDnbRecords } from "@/lib/dnb.server";
+
+vi.mock("@/lib/dnb.functions", () => ({ searchDnbBooks: vi.fn().mockResolvedValue([]) }));
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("collection lookup", () => {
+  it("reads DNB titles, authors and ISBNs from catalogue records", () => {
+    const xml = `<srw:recordData><oai_dc:dc><dc:title>Mörderfinder : Die Spur der Mädchen / Arno Strobel</dc:title>
+      <dc:creator>Strobel, Arno</dc:creator><dc:identifier>978-3-596-70051-6</dc:identifier>
+      <dc:identifier>https://d-nb.info/1234567890</dc:identifier></oai_dc:dc></srw:recordData>`;
+    expect(parseDnbRecords(xml)[0]).toMatchObject({ title: "Mörderfinder : Die Spur der Mädchen",
+      authors: ["Strobel, Arno"], isbn: "9783596700516", key: "https://d-nb.info/1234567890" });
+  });
+  it("matches German umlauts, transliterations and subtitle punctuation", () => {
+    expect(bookTitleScore("Mörderfinder – Die Spur der Mädchen", "Moerderfinder: Die Spur der Maedchen")).toBe(1000);
+    expect(bookTitleScore("Disney Villains 3: Die Einsame im Meer", "Disney Villains 3: Die Einsame im Meer")).toBe(1000);
+    expect(bookTitleScore("Disney Villains 3", "Disney Villains 2")).toBe(0);
+    expect(bookTitleScore("Disney Villains 3: Die Einsame im Meer", "Die Einsame im Meer")).toBeGreaterThan(0);
+  });
+
+  it("uses Google Books covers when Open Library misses a German edition", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, json: async () => url.includes("googleapis")
+      ? { items: [{ id: "v1", volumeInfo: { title: "Disney Villains 3", subtitle: "Die Einsame im Meer",
+          authors: ["Serena Valentino"], imageLinks: { thumbnail: "http://example.com/cover.jpg" } } }] }
+      : { docs: [] } })));
+    expect((await searchBooks("Disney Villains 3: Die Einsame im Meer"))[0]).toMatchObject({
+      title: "Disney Villains 3: Die Einsame im Meer", cover: "https://example.com/cover.jpg",
+    });
+  });
   it("finds manufacturers for common console names", async () => {
     expect(await searchConsoleManufacturer("PS5")).toBe("Sony");
     expect(await searchConsoleManufacturer("Nintendo Switch")).toBe("Nintendo");

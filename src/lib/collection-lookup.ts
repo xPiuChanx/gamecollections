@@ -28,6 +28,48 @@ function normalized(value: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
+/** Compare German titles with common ae/oe/ue spellings and punctuation. */
+export function bookTitleKey(value: string): string {
+  return value.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue")
+    .replace(/ß/g, "ss").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+export function bookTitleScore(title: string, candidate: string): number {
+  const wanted = bookTitleKey(title);
+  const found = bookTitleKey(candidate);
+  if (!wanted || !found) return 0;
+  if (wanted === found) return 1000;
+  const wantedWords = wanted.split(" ");
+  const foundWords = found.split(" ");
+  const subtitle = title.split(/\s*[:–—]\s*|\s+-\s+/).slice(1).join(" ");
+  if (bookTitleKey(subtitle) === found && foundWords.length >= 3) return 350;
+  if (!wantedWords.every((word) => foundWords.includes(word))) return 0;
+  return Math.max(1, 500 - (foundWords.length - wantedWords.length));
+}
+
+interface GoogleVolume {
+  id?: string;
+  volumeInfo?: { title?: string; subtitle?: string; authors?: string[]; publishedDate?: string;
+    imageLinks?: { thumbnail?: string; smallThumbnail?: string } };
+}
+
+export async function searchGoogleBooks(title: string, signal?: AbortSignal): Promise<BookHit[]> {
+  const params = new URLSearchParams({ q: title, maxResults: "20", langRestrict: "de", printType: "books" });
+  const response = await fetch(`https://www.googleapis.com/books/v1/volumes?${params}`, signal ? { signal } : {});
+  if (!response.ok) throw new Error("Google-Books-Suche fehlgeschlagen");
+  const data = await response.json() as { items?: GoogleVolume[] };
+  return (data.items ?? []).flatMap((volume): BookHit[] => {
+    const info = volume.volumeInfo;
+    if (!volume.id || !info?.title) return [];
+    const image = info.imageLinks?.thumbnail ?? info.imageLinks?.smallThumbnail;
+    const cover = image?.replace(/^http:\/\//i, "https://").replace(/&edge=curl/g, "");
+    const year = info.publishedDate?.match(/^\d{4}/)?.[0];
+    return [{ key: `google:${volume.id}`, title: [info.title, info.subtitle].filter(Boolean).join(": "),
+      authors: info.authors ?? [], ...(year ? { year: Number(year) } : {}), ...(cover?.startsWith("https://") ? { cover } : {}) }];
+  });
+}
+
 interface BookDocument {
   key: string;
   title: string;
@@ -36,7 +78,7 @@ interface BookDocument {
   cover_i?: number;
 }
 
-export async function searchBooks(title: string, signal?: AbortSignal): Promise<BookHit[]> {
+async function searchOpenLibraryBooks(title: string, signal?: AbortSignal): Promise<BookHit[]> {
   const params = new URLSearchParams({
     title, fields: "key,title,author_name,first_publish_year,cover_i", limit: "10",
   });
@@ -53,6 +95,24 @@ export async function searchBooks(title: string, signal?: AbortSignal): Promise<
   const wanted = normalized(title);
   return [...hits.filter((hit) => normalized(hit.title) === wanted),
     ...hits.filter((hit) => normalized(hit.title) !== wanted)];
+}
+
+export async function searchBooks(title: string, signal?: AbortSignal): Promise<BookHit[]> {
+  const results = await Promise.allSettled([searchOpenLibraryBooks(title, signal), searchGoogleBooks(title, signal)]);
+  if (signal?.aborted) return [];
+  const hits = results.flatMap((result) => result.status === "fulfilled" ? result.value : []);
+  const mainTitle = title.split(/\s*[:–—]\s*|\s+-\s+/)[0]?.trim();
+  if (mainTitle && mainTitle !== title && !hits.some((hit) => bookTitleScore(title, hit.title) > 0 && hit.cover)) {
+    const subtitle = title.slice(mainTitle.length).replace(/^[\s:–—-]+/, "").trim();
+    try { hits.push(...await searchGoogleBooks(subtitle || mainTitle, signal)); } catch { /* Other results remain usable. */ }
+  }
+  if (!signal?.aborted && !hits.some((hit) => bookTitleScore(title, hit.title) > 0 && hit.cover)) {
+    try { hits.push(...await searchDnbBooks({ data: title })); } catch { /* Other catalogues remain usable. */ }
+  }
+  if (signal?.aborted) return [];
+  if (!hits.length && results.every((result) => result.status === "rejected")) throw new Error("Buchsuche fehlgeschlagen");
+  return hits.sort((a, b) => bookTitleScore(title, b.title) - bookTitleScore(title, a.title) ||
+    Number(Boolean(b.cover)) - Number(Boolean(a.cover)));
 }
 
 const CONSOLE_MANUFACTURERS: [RegExp, string][] = [
@@ -160,3 +220,5 @@ export async function searchConsoleManufacturer(title: string, signal?: AbortSig
     return name ? [name] : [];
   }))].join(", ");
 }
+import { searchDnbBooks } from "./dnb.functions";
+

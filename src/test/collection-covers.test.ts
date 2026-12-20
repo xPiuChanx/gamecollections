@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/covers", () => ({ searchCoversFor: vi.fn() }));
-vi.mock("@/lib/collection-lookup", () => ({ searchBooks: vi.fn(), searchFilms: vi.fn() }));
+vi.mock("@/lib/collection-lookup", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/collection-lookup")>(), searchBooks: vi.fn(), searchFilms: vi.fn(),
+}));
 
 import { searchCoversFor } from "@/lib/covers";
 import { searchBooks, searchFilms } from "@/lib/collection-lookup";

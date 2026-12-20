@@ -1,4 +1,4 @@
-import { searchBooks, searchFilms, type BookHit, type FilmHit } from "./collection-lookup";
+import { bookTitleScore, searchBooks, searchFilms, type BookHit, type FilmHit } from "./collection-lookup";
 import { searchCoversFor, type CoverHit } from "./covers";
 import { titleMatchScore } from "./game-cover-matching";
 
@@ -16,7 +16,7 @@ export async function preferWikipediaCovers(
   title: string, kind: CoverKind, fallback: () => Promise<CoverHit[]>, signal?: AbortSignal,
 ): Promise<CoverHit[]> {
   const matches = (hits: CoverHit[]) => hits.filter((hit) =>
-    matchesKind(hit.title, kind) && titleMatchScore(title, hit.title) > 0,
+    matchesKind(hit.title, kind) && (kind === "book" ? bookTitleScore(title, hit.title) : titleMatchScore(title, hit.title)) > 0,
   );
   try {
     const wiki = matches(await searchCoversFor(title, kind, signal));
