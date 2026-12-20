@@ -36,7 +36,7 @@ function Index() {
           <Link to="/sammlung">Zu meiner Sammlung</Link>
         </Button>
       </div>
-      <img className="landing-art" src="/collection-art.svg" alt="" aria-hidden="true" />
+      <img className="landing-art" src={`${import.meta.env.BASE_URL}collection-art.svg`} alt="" aria-hidden="true" />
       </div>
       <nav aria-label="Sammlungskategorien" className="landing-categories grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {COLLECTIONS.map((item) => {
