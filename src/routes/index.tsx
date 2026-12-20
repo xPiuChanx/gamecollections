@@ -22,9 +22,11 @@ const ICONS = { games: Gamepad2, consoles: Monitor, books: BookOpen, films: Clap
 
 function Index() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-5xl flex-col justify-center gap-12 px-6 py-16">
-      <div>
-        <h1 className="mt-4 max-w-3xl text-5xl font-bold leading-[1.05] tracking-tight sm:text-7xl">
+    <main className="collection-landing">
+      <div className="landing-content mx-auto flex min-h-screen max-w-5xl flex-col justify-center gap-12 px-6 py-16">
+      <div className="landing-hero">
+      <div className="landing-copy">
+        <h1 className="mt-4 max-w-3xl text-5xl font-bold leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl">
           Ordnung für deine <span className="text-primary">Sammlung</span>
         </h1>
         <p className="mt-6 max-w-xl text-lg text-muted-foreground">
@@ -34,15 +36,18 @@ function Index() {
           <Link to="/sammlung">Zu meiner Sammlung</Link>
         </Button>
       </div>
-      <nav aria-label="Sammlungskategorien" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <img className="landing-art" src="/collection-art.svg" alt="" aria-hidden="true" />
+      </div>
+      <nav aria-label="Sammlungskategorien" className="landing-categories grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {COLLECTIONS.map((item) => {
           const Icon = ICONS[item.value];
           return <Link key={item.value} to="/sammlung" search={{ category: item.value }}
-            className="flex items-center gap-3 rounded-lg border bg-card p-4 font-semibold hover:border-primary focus-visible:outline-2 focus-visible:outline-primary">
+            className="flex items-center gap-3 rounded-lg border p-4 font-semibold transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-primary">
             <Icon className="size-5 text-primary" /> {item.label}
           </Link>;
         })}
       </nav>
+      </div>
     </main>
   );
 }

@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 380" fill="none">
+  <defs>
+    <linearGradient id="card" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#343047"/>
+      <stop offset="1" stop-color="#1b192a"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#c5f34b" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#7766ae" stop-opacity=".25"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#9d79ed" stop-opacity=".23"/>
+      <stop offset="1" stop-color="#9d79ed" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-35%" y="-35%" width="170%" height="180%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+  </defs>
+  <ellipse cx="225" cy="197" rx="211" ry="172" fill="url(#light)"/>
+  <g stroke="#a99ac9" stroke-opacity=".22">
+    <ellipse cx="226" cy="191" rx="184" ry="143" transform="rotate(-15 226 191)"/>
+    <ellipse cx="226" cy="191" rx="202" ry="160" transform="rotate(-15 226 191)" stroke-dasharray="3 7"/>
+    <path d="M37 241 393 111M76 309 419 183M90 64l275 249" stroke-dasharray="2 8"/>
+  </g>
+  <g fill="#c5f34b">
+    <circle cx="53" cy="233" r="3"/>
+    <circle cx="381" cy="105" r="3"/>
+    <circle cx="340" cy="316" r="2" opacity=".65"/>
+  </g>
+  <g transform="translate(207 67) rotate(15 70 106)">
+    <rect x="4" y="12" width="140" height="208" rx="13" fill="#080710" opacity=".5" filter="url(#shadow)"/>
+    <rect width="140" height="208" rx="13" fill="url(#card)" stroke="#9c83d6" stroke-opacity=".75"/>
+    <rect x="11" y="12" width="118" height="142" rx="7" fill="#8d75c4" fill-opacity=".09" stroke="#9c83d6" stroke-opacity=".27"/>
+    <g stroke="#bca6f2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="39" y="58" width="62" height="43" rx="5"/>
+      <path d="M39 69h62M51 58l8 11m9-11 8 11m9-11 8 11M52 82h36"/>
+    </g>
+    <path d="M15 171h63m-63 10h91" stroke="#a18dc4" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(85 98) rotate(-17 70 106)">
+    <rect x="3" y="11" width="140" height="208" rx="13" fill="#080710" opacity=".55" filter="url(#shadow)"/>
+    <rect width="140" height="208" rx="13" fill="url(#card)" stroke="#6daac9" stroke-opacity=".7"/>
+    <rect x="11" y="12" width="118" height="142" rx="7" fill="#64c8ed" fill-opacity=".07" stroke="#6daac9" stroke-opacity=".27"/>
+    <g stroke="#83d8f4" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M70 63c-12-9-24-9-36-5v42c13-4 25-2 36 6 11-8 23-10 36-6V58c-12-4-24-4-36 5Zm0 0v43"/>
+      <path d="M43 69c7-1 14 1 19 4m-19 6c7-1 14 1 19 4m16-10c6-3 12-5 19-4m-19 14c6-3 12-5 19-4"/>
+    </g>
+    <path d="M15 171h63m-63 10h91" stroke="#82b5c9" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(160 127) rotate(5 72 106)">
+    <rect x="5" y="12" width="145" height="210" rx="14" fill="#080710" opacity=".7" filter="url(#shadow)"/>
+    <rect width="145" height="210" rx="14" fill="url(#card)" stroke="url(#edge)" stroke-width="1.5"/>
+    <rect x="11" y="12" width="123" height="143" rx="8" fill="#c5f34b" fill-opacity=".065" stroke="#c5f34b" stroke-opacity=".25"/>
+    <g stroke="#c5f34b" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M48 69c-7 0-12 5-15 14l-5 17c-2 9 5 13 12 7l12-10h41l12 10c7 6 14 2 12-7l-5-17c-3-9-8-14-15-14-7 0-11 4-17 4H65c-6 0-10-4-17-4Z"/>
+      <path d="M46 80v14m-7-7h14"/>
+      <circle cx="98" cy="82" r="2.5"/><circle cx="106" cy="90" r="2.5"/>
+      <path d="M64 89h2m12 0h2"/>
+    </g>
+    <path d="M16 173h65m-65 10h94" stroke="#c5f34b" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(323 249) rotate(12 29 24)">
+    <rect width="58" height="48" rx="9" fill="url(#card)" stroke="#d4ab65" stroke-opacity=".8"/>
+    <g stroke="#f3c778" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="12" y="9" width="34" height="22" rx="3"/>
+      <path d="M29 31v7m-9 0h18"/>
+    </g>
+  </g>
+</svg>
