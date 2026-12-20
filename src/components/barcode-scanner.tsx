@@ -6,9 +6,18 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { lookupBarcode } from "@/lib/barcode.functions";
 import { normalizeBarcode, type BarcodeHit, type ScannableCollection } from "@/lib/barcodes";
+import { adjustCamera, cameraCapabilities } from "@/lib/camera-controls";
 
 function CameraView({ onScan, onError }: { onScan: (code: string) => void; onError: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
+  const track = useRef<MediaStreamTrack | null>(null);
+  const [deviceId, setDeviceId] = useState("");
+  const [activeDevice, setActiveDevice] = useState("");
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [zoomRange, setZoomRange] = useState<{ min: number; max: number; step?: number } | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [canFocus, setCanFocus] = useState(false);
+  const [focusMessage, setFocusMessage] = useState("");
   const callbacks = useRef({ onScan, onError });
   callbacks.current = { onScan, onError };
   useEffect(() => {
@@ -21,7 +30,10 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
         const reader = new BrowserMultiFormatReader();
         reader.possibleFormats = [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A];
         const running = await reader.decodeFromConstraints(
-          { video: { facingMode: { ideal: "environment" } }, audio: false }, video.current,
+          { video: {
+            ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: "environment" } }),
+            width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 },
+          }, audio: false }, video.current,
           (result, _error, scanner) => {
             if (!result || stopped) return;
             stopped = true;
@@ -29,16 +41,80 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
             callbacks.current.onScan(result.getText());
           },
         );
-        if (stopped) running.stop();
-        else controls = running;
+        if (stopped) { running.stop(); return; }
+        controls = running;
+        const stream = video.current?.srcObject as MediaStream | null;
+        const current = stream?.getVideoTracks()[0];
+        if (!current) return;
+        track.current = current;
+        const caps = cameraCapabilities(current);
+        const settings = current.getSettings() as MediaTrackSettings & { zoom?: number };
+        setActiveDevice(settings.deviceId ?? deviceId);
+        setCanFocus(Boolean(caps.focusMode?.some((mode) => mode === "continuous" || mode === "single-shot")));
+        const range = caps.zoom && caps.zoom.max > caps.zoom.min ? caps.zoom : null;
+        setZoomRange(range);
+        const initialZoom = settings.zoom ?? range?.min ?? 1;
+        setZoom(initialZoom);
+        if (caps.focusMode?.includes("continuous")) {
+          await adjustCamera(current, { focusMode: "continuous", ...(range ? { zoom: initialZoom } : {}) });
+        }
+        try {
+          const inputs = await navigator.mediaDevices.enumerateDevices();
+          if (!stopped) setDevices(inputs.filter((input) => input.kind === "videoinput"));
+        } catch { /* Camera selection is optional. */ }
       } catch {
         if (!stopped) callbacks.current.onError();
       }
     }
     void start();
-    return () => { stopped = true; controls?.stop(); };
-  }, []);
-  return <video ref={video} className="aspect-video w-full rounded-md bg-black object-cover" muted playsInline />;
+    return () => { stopped = true; controls?.stop(); track.current = null; };
+  }, [deviceId]);
+
+  async function refocus() {
+    const current = track.current;
+    if (!current) return;
+    const modes = cameraCapabilities(current).focusMode ?? [];
+    const mode = modes.includes("single-shot") ? "single-shot" : "continuous";
+    const ok = await adjustCamera(current, { focusMode: mode, ...(zoomRange ? { zoom } : {}) });
+    setFocusMessage(ok ? "Fokus angefragt." : "Fokus kann hier nicht manuell gesteuert werden.");
+    if (ok && mode === "single-shot" && modes.includes("continuous")) {
+      setTimeout(() => void adjustCamera(current, { focusMode: "continuous", ...(zoomRange ? { zoom } : {}) }), 1000);
+    }
+  }
+
+  return <div className="grid gap-2">
+    <video ref={video} className="aspect-video w-full rounded-md bg-black object-contain" muted playsInline />
+    <p className="text-xs text-muted-foreground">Barcode gut beleuchten, ruhig halten und langsam etwas Abstand nehmen.</p>
+    {devices.length > 1 && <label className="grid gap-1 text-sm">
+      Kamera
+      <select className="h-9 rounded-md border bg-background px-2" value={activeDevice || deviceId}
+        onChange={(event) => {
+          setActiveDevice(event.target.value);
+          setZoomRange(null);
+          setCanFocus(false);
+          setFocusMessage("");
+          setDeviceId(event.target.value);
+        }}>
+        {devices.map((device, index) => <option key={device.deviceId} value={device.deviceId}>
+          {device.label || `Kamera ${index + 1}`}
+        </option>)}
+      </select>
+    </label>}
+    {zoomRange && <label className="grid gap-1 text-sm">
+      Zoom · {zoom.toFixed(1)}×
+      <input type="range" min={zoomRange.min} max={zoomRange.max} step={zoomRange.step || 0.1} value={zoom}
+        onChange={(event) => {
+          const value = Number(event.target.value);
+          setZoom(value);
+          if (track.current) {
+            const modes = cameraCapabilities(track.current).focusMode ?? [];
+            void adjustCamera(track.current, { zoom: value, ...(modes.includes("continuous") ? { focusMode: "continuous" } : {}) });
+          }
+        }} />
+    </label>}
+    {canFocus && <Button type="button" variant="outline" size="sm" onClick={() => void refocus()}>Neu fokussieren</Button>}
+    {focusMessage && <p role="status" className="text-xs text-muted-foreground">{focusMessage}</p>}
+  </div>;
 }
 
 export function BarcodeScanner({ collection, onApply }: {
