@@ -35,7 +35,7 @@ export async function findImportCover(game: GameInput, signal?: AbortSignal): Pr
   }
   const hits = category === "consoles"
     ? await searchCoversFor(title, "video game console", signal)
-    : await searchGameCovers(title, signal);
+    : await searchGameCovers(title, game.platform, signal);
   return hits[0]?.url ?? null;
 }
 

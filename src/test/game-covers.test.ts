@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/covers", () => ({ searchCovers: vi.fn() }));
 vi.mock("@/lib/steam.functions", () => ({ searchSteamCovers: vi.fn() }));
+vi.mock("@/lib/playstation.functions", () => ({ searchPlayStationCovers: vi.fn() }));
 
 import { searchCovers } from "@/lib/covers";
 import { searchSteamCovers } from "@/lib/steam.functions";
+import { searchPlayStationCovers } from "@/lib/playstation.functions";
 import { searchGameCovers } from "@/lib/game-covers";
 import { titleMatchScore } from "@/lib/game-cover-matching";
 
@@ -31,6 +33,24 @@ describe("game cover sources", () => {
     vi.mocked(searchSteamCovers).mockResolvedValue([]);
     expect(await searchGameCovers("Skyrim")).toEqual([]);
     expect(searchSteamCovers).toHaveBeenCalledOnce();
+  });
+
+  it("uses PlayStation third for a matching platform", async () => {
+    const ps = [{ title: "Astro Bot", url: "https://example.com/ps.jpg" }];
+    vi.mocked(searchCovers).mockResolvedValue([]);
+    vi.mocked(searchSteamCovers).mockResolvedValue([]);
+    vi.mocked(searchPlayStationCovers).mockResolvedValue(ps);
+    expect(await searchGameCovers("Astro Bot", "PlayStation 5")).toEqual(ps);
+    expect(searchPlayStationCovers).toHaveBeenCalledWith({ data: { title: "Astro Bot", platform: "PlayStation 5" } });
+  });
+
+  it("does not query PlayStation for other platforms or before Steam succeeds", async () => {
+    vi.mocked(searchCovers).mockResolvedValue([]);
+    vi.mocked(searchSteamCovers).mockResolvedValue([{ title: "Game", url: "https://example.com/steam.jpg" }]);
+    await searchGameCovers("Game", "PS5");
+    vi.mocked(searchSteamCovers).mockResolvedValue([]);
+    await searchGameCovers("Game", "PC");
+    expect(searchPlayStationCovers).not.toHaveBeenCalled();
   });
 
   it("does not match fragments inside unrelated words", () => {

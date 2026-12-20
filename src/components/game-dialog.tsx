@@ -83,7 +83,7 @@ function GameForm({
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setSearching(true);
-      searchGameCovers(query, controller.signal)
+      searchGameCovers(query, platform, controller.signal)
         .then((found) => {
           if (controller.signal.aborted) return;
           setHits(found);
@@ -98,7 +98,7 @@ function GameForm({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [title, auto, searchRevision]);
+  }, [title, platform, auto, searchRevision]);
 
   function submit(event: FormEvent) {
     event.preventDefault();

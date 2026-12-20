@@ -34,7 +34,7 @@ use the editor.
 - Game rules (filtering, the "service only for digital" rule, tag parsing) live in `src/lib/games.ts` as pure functions with tests in `src/test/games.test.ts`. Why: keeps rules testable without a backend.
 - Collection filters live in the URL search of `/sammlung` (including `view` for tiles/list), not component state. Why: filters survive reload and can be bookmarked.
 - Signed-in pages go under `src/routes/_authenticated/`; sign-in is `/auth` with email/password (Supabase Auth, reset at public `/reset-password`) plus Google and Lovable via `lovable.auth.signInWithOAuth`. Why: one client-side gate for the whole private area.
-- Game covers are searched on Wikipedia first and on Steam as a fallback (`src/lib/game-covers.ts`). Steam searches run on the server. Only the chosen image URL is stored.
+- Game covers are searched on Wikipedia, then Steam, then the PlayStation Store for PlayStation platforms (`src/lib/game-covers.ts`). Store searches run on the server. Only the chosen image URL is stored.
 - `games.genre` is deprecated and unused; do not read or write it. Why: the user removed genre from the app.
 - UI copy is German; the theme is dark-only, set on `:root` in `src/styles.css`.
 - Spreadsheet import parses the file in the browser (`read-excel-file/browser`, loaded on demand in `src/components/import-dialog.tsx`); column mapping and the duplicate-count rule are pure functions in `src/lib/game-import.ts`, tested in `src/test/game-import.test.ts`. Why: no upload or server step, and the matching rule stays testable.
