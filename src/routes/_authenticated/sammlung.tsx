@@ -7,6 +7,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import {
+  Download,
   FileSpreadsheet,
   ImageDown,
   LayoutGrid,
@@ -37,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { searchCovers } from "@/lib/covers";
+import { downloadGameBackup } from "@/lib/game-backup";
 import { gamesQueryOptions } from "@/lib/games-queries";
 import {
   FORMAT_LABELS,
@@ -236,6 +238,16 @@ function CollectionPage() {
           <h1 className="truncate text-2xl font-bold tracking-tight sm:text-3xl">Meine Sammlung</h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => downloadGameBackup(games)}
+            disabled={games.length === 0}
+            aria-label="Excel-Backup herunterladen"
+            title="Excel-Backup herunterladen"
+          >
+            <Download />
+            <span className="hidden sm:inline">Backup</span>
+          </Button>
           <Button
             variant="outline"
             onClick={() => setImportOpen(true)}

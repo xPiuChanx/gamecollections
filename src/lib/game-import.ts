@@ -1,5 +1,7 @@
 import {
   PLATFORM_SUGGESTIONS,
+  STATUSES,
+  parseTags,
   normalizeGameInput,
   type Game,
   type GameFormat,
@@ -120,6 +122,10 @@ export function canonicalPlatform(value: string): string {
 export function parseImportRows(rows: readonly (readonly unknown[])[]): ParsedSheet {
   const entries: ImportEntry[] = [];
   const unreadable: number[] = [];
+  // Extra columns are read only for the backup layout, preserving older spreadsheets.
+  const isBackup = text(rows[0]?.[0]).toLowerCase() === "spielname" &&
+    text(rows[0]?.[4]).toLowerCase() === "status" &&
+    text(rows[0]?.[6]).toLowerCase() === "cover-url";
   rows.forEach((cells, index) => {
     const title = text(cells[0]);
     const formatText = text(cells[1]);
@@ -143,11 +149,15 @@ export function parseImportRows(rows: readonly (readonly unknown[])[]): ParsedSh
       input: normalizeGameInput({
         title,
         platform: platform || UNKNOWN_PLATFORM,
-        status: "backlog",
+        status: isBackup
+          ? STATUSES.find((status) =>
+              [status.value.toLowerCase(), status.label.toLowerCase()].includes(text(cells[4]).toLowerCase()),
+            )?.value ?? "backlog"
+          : "backlog",
         format,
         service: store,
-        tags: [],
-        cover_url: null,
+        tags: isBackup ? parseTags(text(cells[5])) : [],
+        cover_url: isBackup ? text(cells[6]) || null : null,
       }),
     });
   });
