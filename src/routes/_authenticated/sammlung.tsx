@@ -196,6 +196,10 @@ function CollectionPage() {
     void navigate({ to: ".", search: (prev) => ({ ...prev, [key]: undefined }), replace: true });
   }
 
+  function clearAllFilters() {
+    void navigate({ to: ".", search: { category, ...(view ? { view } : {}) }, replace: true });
+  }
+
   const save = useMutation({
     mutationFn: async ({ id, input }: { id: string | null; input: GameInput }) => {
       const row = normalizeGameInput(input);
@@ -330,15 +334,21 @@ function CollectionPage() {
       {overview ? <CollectionOverview items={allGames} /> : <>
       <div className="mt-6 grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <aside aria-label="Filter" className="grid content-start gap-6">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              aria-label="Titel suchen"
-              placeholder="Titel suchen"
-              value={search.q ?? ""}
-              onChange={(e) => setFilter("q", e.target.value)}
-              className="pl-9"
-            />
+          <div className="grid gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                aria-label="Titel suchen"
+                placeholder="Titel suchen"
+                value={search.q ?? ""}
+                onChange={(e) => setFilter("q", e.target.value)}
+                className="pl-9"
+              />
+            </div>
+            <Button type="button" variant="outline" className="justify-start" disabled={!hasFilters}
+              onClick={clearAllFilters}>
+              Alle Filter zurücksetzen
+            </Button>
           </div>
           {category !== "consoles" && <FacetGroup
             title="Status"
@@ -398,13 +408,6 @@ function CollectionPage() {
               {visible.length} von {games.length} Einträgen
             </p>
             <div className="flex flex-wrap items-center gap-2">
-              {hasFilters && (
-                <Button asChild variant="ghost" size="sm">
-                  <Link to="/sammlung" search={{ ...(view ? { view } : {}), category }}>
-                    Filter zurücksetzen
-                  </Link>
-                </Button>
-              )}
               {missingCovers.length > 0 && (
                 <Button
                   variant="outline"
