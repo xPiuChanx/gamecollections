@@ -18,7 +18,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { parseCoverUrl, searchCovers, type CoverHit } from "@/lib/covers";
+import { parseCoverUrl, type CoverHit } from "@/lib/covers";
+import { searchGameCovers } from "@/lib/game-covers";
 import {
   FORMAT_LABELS,
   STATUSES,
@@ -82,7 +83,7 @@ function GameForm({
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setSearching(true);
-      searchCovers(query, controller.signal)
+      searchGameCovers(query, controller.signal)
         .then((found) => {
           if (controller.signal.aborted) return;
           setHits(found);
