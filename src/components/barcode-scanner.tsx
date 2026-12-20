@@ -7,11 +7,20 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { lookupBarcode } from "@/lib/barcode.functions";
 import { normalizeBarcode, type BarcodeHit, type ScannableCollection } from "@/lib/barcodes";
-import { enableContinuousFocus, rearCameraConstraints } from "@/lib/camera-controls";
+import {
+  enableContinuousFocus, focusOptions, rearCameraConstraints, restoreAutomaticFocus, setCameraFocus, videoFocusPoint,
+} from "@/lib/camera-controls";
 import { createBarcodeReader, readBarcodePhoto } from "@/lib/barcode-reader";
 
 function CameraView({ onScan, onError }: { onScan: (code: string) => void; onError: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
+  const track = useRef<MediaStreamTrack | null>(null);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [options, setOptions] = useState<ReturnType<typeof focusOptions> | null>(null);
+  const [manual, setManual] = useState(false);
+  const [distance, setDistance] = useState(0);
+  const [marker, setMarker] = useState<{ x: number; y: number } | null>(null);
+  const [focusStatus, setFocusStatus] = useState("");
   const callbacks = useRef({ onScan, onError });
   callbacks.current = { onScan, onError };
   useEffect(() => {
@@ -35,21 +44,96 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
         if (stopped) { running.stop(); return; }
         controls = running;
         const stream = video.current?.srcObject as MediaStream | null;
-        const track = stream?.getVideoTracks()[0];
-        if (track) await enableContinuousFocus(track);
+        const current = stream?.getVideoTracks()[0];
+        if (current) {
+          track.current = current;
+          const supported = navigator.mediaDevices?.getSupportedConstraints?.() as
+            (MediaTrackSupportedConstraints & { pointsOfInterest?: boolean }) | undefined;
+          const available = focusOptions(current, Boolean(supported?.pointsOfInterest));
+          setOptions(available);
+          const settings = current.getSettings() as MediaTrackSettings & { focusDistance?: number };
+          setDistance(settings.focusDistance ?? available.manual?.min ?? 0);
+          await enableContinuousFocus(current);
+        }
       } catch {
         if (!stopped) callbacks.current.onError();
       }
     }
     void start();
-    return () => { stopped = true; controls?.stop(); };
+    return () => {
+      stopped = true;
+      if (focusTimer.current) clearTimeout(focusTimer.current);
+      track.current = null;
+      controls?.stop();
+    };
   }, []);
+
+  useEffect(() => {
+    if (!manual || !track.current) return;
+    const current = track.current;
+    const timer = setTimeout(() => {
+      void setCameraFocus(current, { focusMode: "manual", focusDistance: distance })
+        .then((ok) => { if (!ok) setFocusStatus("Manueller Fokus ist nicht verfügbar."); });
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [manual, distance]);
+
+  function tapFocus(event: React.MouseEvent<HTMLButtonElement>) {
+    const current = track.current;
+    const source = video.current;
+    if (!current || !source || !options?.tap || manual) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = event.detail === 0 ? rect.width / 2 : event.clientX - rect.left;
+    const y = event.detail === 0 ? rect.height / 2 : event.clientY - rect.top;
+    const point = videoFocusPoint(x, y, rect.width, rect.height, source.videoWidth, source.videoHeight);
+    setMarker({ x: rect.width ? x / rect.width : 0.5, y: rect.height ? y / rect.height : 0.5 });
+    if (focusTimer.current) clearTimeout(focusTimer.current);
+    void setCameraFocus(current, {
+      focusMode: options.single ? "single-shot" : "continuous",
+      ...(options.points ? { pointsOfInterest: [point] } : {}),
+    }).then((ok) => setFocusStatus(ok ? "Fokus angefragt." : "Fokus wird vom Browser nicht unterstützt."));
+    focusTimer.current = setTimeout(() => {
+      setMarker(null);
+      if (options.continuous && options.single) void enableContinuousFocus(current);
+    }, 900);
+  }
   return <div className="grid gap-2">
     <div className="relative aspect-[16/9] w-full overflow-hidden rounded-md bg-black">
       <video ref={video} className="absolute inset-0 size-full object-cover" muted playsInline />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-[10%] top-1/4 h-1/2 rounded border border-white/60" />
+      {options?.tap && !manual && <button type="button" aria-label="Kamera fokussieren" onClick={tapFocus}
+        className="absolute inset-0 size-full cursor-crosshair touch-manipulation">
+        {marker && <span aria-hidden="true" className="absolute size-12 -translate-x-1/2 -translate-y-1/2 rounded border-2 border-yellow-300"
+          style={{ left: `${marker.x * 100}%`, top: `${marker.y * 100}%` }} />}
+      </button>}
     </div>
-    <p className="text-xs text-muted-foreground">Barcode ins Feld halten. Die Suche startet automatisch, sobald er erkannt wird.</p>
+    <p className="text-xs text-muted-foreground">
+      {options?.tap && !manual ? "Zum Fokussieren auf das Bild tippen. " : ""}
+      Barcode ins Feld halten. Die Suche startet automatisch.
+    </p>
+    {options?.manual && <div className="grid gap-2">
+      <Button type="button" variant="outline" size="sm" onClick={() => {
+        if (focusTimer.current) clearTimeout(focusTimer.current);
+        setMarker(null);
+        if (manual && track.current) void restoreAutomaticFocus(track.current);
+        setManual(!manual);
+      }}>{manual ? "Automatischen Fokus verwenden" : "Manuell scharfstellen"}</Button>
+      {manual && <label className="grid gap-1 text-sm">
+        Fokusabstand
+        <input type="range" min={options.manual.min} max={options.manual.max}
+          step={options.manual.step || "any"} value={distance} onChange={(event) => setDistance(Number(event.target.value))} />
+      </label>}
+    </div>}
+    {options && !options.tap && !options.manual && <p className="text-xs text-muted-foreground">
+      Dieser Browser stellt keine manuelle Fokussteuerung bereit. Du kannst ein Foto mit der Handy-Kamera aufnehmen.
+    </p>}
+    {options && <details className="text-xs text-muted-foreground">
+      <summary>Kamera-Info</summary>
+      <p>Tippen zum Fokussieren · {options.tap ? "vom Browser gemeldet" : "nicht verfügbar"}</p>
+      <p>Fokuspunkt · {options.points ? "vom Browser gemeldet" : "nicht verfügbar"}</p>
+      <p>Manueller Fokus · {options.manual ? "verfügbar" : "nicht verfügbar"}</p>
+    </details>}
+    {focusStatus && <p role="status" className="text-xs text-muted-foreground">{focusStatus}</p>}
   </div>;
 }
 export function BarcodeScanner({ collection, onApply }: {
