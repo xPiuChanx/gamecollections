@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { enableContinuousFocus } from "@/lib/camera-controls";
+import { enableContinuousFocus, rearCameraConstraints } from "@/lib/camera-controls";
 
 describe("camera autofocus", () => {
+  it("requests the rear camera with continuous focus at startup", () => {
+    expect(rearCameraConstraints()).toMatchObject({
+      facingMode: { ideal: "environment" }, focusMode: { ideal: "continuous" },
+    });
+  });
   it("requests continuous focus when supported", async () => {
     const applyConstraints = vi.fn().mockResolvedValue(undefined);
     const track = {

@@ -10,3 +10,12 @@ export async function enableContinuousFocus(track: MediaStreamTrack): Promise<bo
     return false;
   }
 }
+/** Ask for the rear camera and autofocus at stream creation when supported. */
+export function rearCameraConstraints(): MediaTrackConstraints {
+  const video: MediaTrackConstraints & { focusMode: { ideal: string } } = {
+    facingMode: { ideal: "environment" },
+    width: { ideal: 1280 }, height: { ideal: 720 }, aspectRatio: { ideal: 16 / 9 },
+    focusMode: { ideal: "continuous" },
+  };
+  return video;
+}

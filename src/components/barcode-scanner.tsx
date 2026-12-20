@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Barcode, Camera } from "lucide-react";
 import type { IScannerControls } from "@zxing/browser";
 import { Button } from "@/components/ui/button";
@@ -6,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { lookupBarcode } from "@/lib/barcode.functions";
 import { normalizeBarcode, type BarcodeHit, type ScannableCollection } from "@/lib/barcodes";
-import { enableContinuousFocus } from "@/lib/camera-controls";
+import { enableContinuousFocus, rearCameraConstraints } from "@/lib/camera-controls";
+import { createBarcodeReader, readBarcodePhoto } from "@/lib/barcode-reader";
 
 function CameraView({ onScan, onError }: { onScan: (code: string) => void; onError: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -17,19 +19,10 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
     let controls: IScannerControls | undefined;
     async function start() {
       try {
-        const { BrowserMultiFormatReader, BarcodeFormat } = await import("@zxing/browser");
-        const { DecodeHintType } = await import("@zxing/library");
+        const reader = await createBarcodeReader();
         if (stopped || !video.current) return;
-        const hints = new Map<number, unknown>([
-          [DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A]],
-          [DecodeHintType.TRY_HARDER, true],
-        ]);
-        const reader = new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 100 });
         const running = await reader.decodeFromConstraints(
-          { video: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 1280 }, height: { ideal: 720 }, aspectRatio: { ideal: 16 / 9 },
-          }, audio: false }, video.current,
+          { video: rearCameraConstraints(), audio: false }, video.current,
           (result, _error, scanner) => {
             if (!result || stopped) return;
             const code = normalizeBarcode(result.getText());
@@ -70,6 +63,7 @@ export function BarcodeScanner({ collection, onApply }: {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
+  const photoInput = useRef<HTMLInputElement>(null);
 
   function changeOpen(next: boolean) {
     request.current++;
@@ -107,6 +101,17 @@ export function BarcodeScanner({ collection, onApply }: {
     setMessage("Die Kamera konnte nicht geöffnet werden. Prüfe die Kamerafreigabe oder gib den Code ein.");
   }, []);
 
+  async function readPhoto(file: File) {
+    const id = ++request.current;
+    setBusy(true);
+    setMessage("Foto wird gelesen …");
+    const result = await readBarcodePhoto(file);
+    if (id !== request.current) return;
+    setBusy(false);
+    if (result) { void search(result); return; }
+    setMessage("Kein Barcode erkannt. Bitte ein scharfes Foto mit dem ganzen Strichcode aufnehmen.");
+  }
+
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
@@ -119,6 +124,16 @@ export function BarcodeScanner({ collection, onApply }: {
         </DialogHeader>
         {camera ? <CameraView onScan={(value) => void search(value)} onError={cameraError} /> :
           <Button type="button" variant="outline" onClick={() => { setMessage(""); setCamera(true); }}><Camera /> Kamera starten</Button>}
+        <input ref={photoInput} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1}
+          aria-label="Barcode-Foto aufnehmen" onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void readPhoto(file);
+          }} />
+        <Button type="button" variant="outline" disabled={busy} onClick={() => {
+          flushSync(() => setCamera(false));
+          photoInput.current?.click();
+        }}><Camera /> Foto mit Handy-Kamera</Button>
         <div className="flex gap-2">
           <Input aria-label="Barcode oder ISBN" placeholder="Barcode oder ISBN" value={code}
             onChange={(event) => setCode(event.target.value)} onKeyDown={(event) => {
