@@ -7,3 +7,4 @@
 - [x] Cover online suchen und in der Sammlung zeigen
 - [x] Listenansicht
 - [x] Plattformliste erweitern (PS1–5, Xbox–Series X, NES–Switch 2, PC)
+- [x] Excel-Import mit Abgleich gegen die Sammlung und „Trotzdem importieren“

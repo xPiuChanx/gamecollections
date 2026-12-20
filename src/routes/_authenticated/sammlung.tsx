@@ -6,12 +6,23 @@ import {
   useRouter,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { ImageDown, LayoutGrid, List, LogOut, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import {
+  FileSpreadsheet,
+  ImageDown,
+  LayoutGrid,
+  List,
+  LogOut,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
 import { GameDialog } from "@/components/game-dialog";
+import { ImportDialog } from "@/components/import-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -122,6 +133,7 @@ function CollectionPage() {
   const queryClient = useQueryClient();
 
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<Game | null>(null);
   const [deleting, setDeleting] = useState<Game | null>(null);
 
@@ -221,11 +233,17 @@ function CollectionPage() {
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b pb-5">
         <div className="min-w-0">
           <p className="font-mono text-xs uppercase tracking-[0.3em] text-primary">Spielregal</p>
-          <h1 className="truncate text-2xl font-bold tracking-tight sm:text-3xl">
-            Meine Sammlung
-          </h1>
+          <h1 className="truncate text-2xl font-bold tracking-tight sm:text-3xl">Meine Sammlung</h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => setImportOpen(true)}
+            aria-label="Excel importieren"
+          >
+            <FileSpreadsheet />
+            <span className="hidden sm:inline">Excel importieren</span>
+          </Button>
           <Button onClick={openNew}>
             <Plus />
             <span className="hidden sm:inline">Spiel hinzufügen</span>
@@ -345,52 +363,50 @@ function CollectionPage() {
             <div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
               Kein Spiel passt zu diesen Filtern.
             </div>
+          ) : search.view === "liste" ? (
+            <ul className="grid gap-2">
+              {visible.map((game) => (
+                <li
+                  key={game.id}
+                  className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border bg-card p-2 pr-3"
+                  data-testid="game-row"
+                >
+                  <Cover game={game} className="h-16 w-12 rounded" />
+                  <div className="grid min-w-0 gap-1.5">
+                    <h2 className="truncate font-semibold">{game.title}</h2>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
+                      <span className="font-mono font-normal text-muted-foreground">
+                        {game.platform}
+                      </span>
+                      <GameBadges game={game} />
+                    </div>
+                  </div>
+                  <GameActions game={game} onEdit={openEdit} onDelete={setDeleting} />
+                </li>
+              ))}
+            </ul>
           ) : (
-            search.view === "liste" ? (
-              <ul className="grid gap-2">
-                {visible.map((game) => (
-                  <li
-                    key={game.id}
-                    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border bg-card p-2 pr-3"
-                    data-testid="game-row"
-                  >
-                    <Cover game={game} className="h-16 w-12 rounded" />
-                    <div className="grid min-w-0 gap-1.5">
-                      <h2 className="truncate font-semibold">{game.title}</h2>
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
-                        <span className="font-mono font-normal text-muted-foreground">
-                          {game.platform}
-                        </span>
-                        <GameBadges game={game} />
-                      </div>
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              {visible.map((game) => (
+                <li
+                  key={game.id}
+                  className="flex flex-col overflow-hidden rounded-lg border bg-card"
+                  data-testid="game-card"
+                >
+                  <Cover game={game} className="aspect-[3/4] w-full" />
+                  <div className="flex grow flex-col gap-2 p-3">
+                    <h2 className="font-semibold leading-snug break-words">{game.title}</h2>
+                    <p className="font-mono text-xs text-muted-foreground">{game.platform}</p>
+                    <div className="flex flex-wrap gap-1.5 text-xs font-medium">
+                      <GameBadges game={game} />
                     </div>
-                    <GameActions game={game} onEdit={openEdit} onDelete={setDeleting} />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-                {visible.map((game) => (
-                  <li
-                    key={game.id}
-                    className="flex flex-col overflow-hidden rounded-lg border bg-card"
-                    data-testid="game-card"
-                  >
-                    <Cover game={game} className="aspect-[3/4] w-full" />
-                    <div className="flex grow flex-col gap-2 p-3">
-                      <h2 className="font-semibold leading-snug break-words">{game.title}</h2>
-                      <p className="font-mono text-xs text-muted-foreground">{game.platform}</p>
-                      <div className="flex flex-wrap gap-1.5 text-xs font-medium">
-                        <GameBadges game={game} />
-                      </div>
-                      <div className="mt-auto flex justify-end">
-                        <GameActions game={game} onEdit={openEdit} onDelete={setDeleting} />
-                      </div>
+                    <div className="mt-auto flex justify-end">
+                      <GameActions game={game} onEdit={openEdit} onDelete={setDeleting} />
                     </div>
-                  </li>
-                ))}
-              </ul>
-            )
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
       </div>
@@ -405,6 +421,8 @@ function CollectionPage() {
         services={unique([...facets.service.map((f) => f.value), ...SERVICE_SUGGESTIONS])}
         tags={facets.tag.map((f) => f.value)}
       />
+
+      <ImportDialog open={importOpen} onOpenChange={setImportOpen} games={games} />
 
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent>
