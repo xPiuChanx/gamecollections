@@ -3,6 +3,18 @@ export interface CoverHit {
   url: string;
 }
 
+/** Accept a direct web address for a manually supplied cover. */
+export function parseCoverUrl(value: string): string | null {
+  try {
+    const url = new URL(value.trim());
+    return (url.protocol === "https:" || url.protocol === "http:") && url.hostname
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 const ENDPOINT = "https://en.wikipedia.org/w/api.php";
 
 function normalize(text: string): string {

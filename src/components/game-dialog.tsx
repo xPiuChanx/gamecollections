@@ -18,9 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { CoverHit } from "@/lib/covers";
-import { searchGameCovers } from "@/lib/game-covers";
-import type { IgdbStatus } from "@/lib/igdb.server";
+import { parseCoverUrl, searchCovers, type CoverHit } from "@/lib/covers";
 import {
   FORMAT_LABELS,
   STATUSES,
@@ -74,10 +72,9 @@ function GameForm({
   const [cover, setCover] = useState<string | null>(game?.cover_url ?? null);
   const [hits, setHits] = useState<CoverHit[]>([]);
   const [searching, setSearching] = useState(false);
-  const [lookupStatus, setLookupStatus] = useState<IgdbStatus | null>(null);
-  const [searchRevision, setSearchRevision] = useState(0);
   // While auto is on, the best match for the typed title becomes the cover.
   const [auto, setAuto] = useState(!game?.cover_url);
+  const [searchRevision, setSearchRevision] = useState(0);
 
   useEffect(() => {
     const query = title.trim();
@@ -85,10 +82,9 @@ function GameForm({
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setSearching(true);
-      searchGameCovers(query, platform, controller.signal)
-        .then(({ hits: found, status }) => {
+      searchCovers(query, controller.signal)
+        .then((found) => {
           if (controller.signal.aborted) return;
-          setLookupStatus(status);
           setHits(found);
           setCover(found[0]?.url ?? null);
           setSearching(false);
@@ -101,7 +97,7 @@ function GameForm({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [title, platform, auto, searchRevision]);
+  }, [title, auto, searchRevision]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -141,11 +137,6 @@ function GameForm({
         cover={cover}
         hits={hits}
         searching={searching}
-        notice={lookupStatus === "unconfigured"
-          ? "IGDB ist noch nicht eingerichtet. Die Suche nutzt Wikipedia."
-          : lookupStatus === "unavailable"
-            ? "IGDB ist gerade nicht erreichbar. Die Suche nutzt Wikipedia."
-            : undefined}
         onPick={(url) => {
           setCover(url);
           setAuto(false);
@@ -258,17 +249,31 @@ export function CoverPicker({
   cover,
   hits,
   searching,
-  notice,
   onPick,
   onSearchAgain,
 }: {
   cover: string | null;
   hits: CoverHit[];
   searching: boolean;
-  notice?: string | undefined;
   onPick: (url: string | null) => void;
   onSearchAgain: () => void;
 }) {
+  const [manualUrl, setManualUrl] = useState("");
+  const [editingUrl, setEditingUrl] = useState(false);
+  const [urlError, setUrlError] = useState(false);
+
+  function applyUrl() {
+    const url = parseCoverUrl(manualUrl);
+    if (!url) {
+      setUrlError(true);
+      return;
+    }
+    onPick(url);
+    setManualUrl("");
+    setEditingUrl(false);
+    setUrlError(false);
+  }
+
   return (
     <div className="grid gap-2">
       <p className="text-sm font-medium">Cover</p>
@@ -295,7 +300,6 @@ export function CoverPicker({
                 ? "Passt das Bild nicht? Wähle ein anderes:"
                 : "Das Cover wird anhand des Titels online gesucht."}
           </p>
-          {notice && <p className="text-xs text-muted-foreground">{notice}</p>}
           {hits.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {hits.map((hit) => (
@@ -325,6 +329,11 @@ export function CoverPicker({
             <Button type="button" variant="outline" size="sm" onClick={onSearchAgain}>
               Neu suchen
             </Button>
+            {cover && !editingUrl && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setEditingUrl(true)}>
+                Eigene Bildadresse
+              </Button>
+            )}
             {cover && (
               <Button type="button" variant="ghost" size="sm" onClick={() => onPick(null)}>
                 Ohne Cover
@@ -333,6 +342,33 @@ export function CoverPicker({
           </div>
         </div>
       </div>
+      {(!cover || editingUrl) && (
+        <div className="grid gap-2">
+          <Label htmlFor="manual-cover-url">Eigene Bildadresse (optional)</Label>
+          <Input
+            id="manual-cover-url"
+            inputMode="url"
+            placeholder="https://..."
+            value={manualUrl}
+            onFocus={() => setEditingUrl(true)}
+            onChange={(event) => { setManualUrl(event.target.value); setUrlError(false); }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") { event.preventDefault(); applyUrl(); }
+            }}
+          />
+          <p className="text-xs text-muted-foreground">Direkte Adresse des Bildes einfügen.</p>
+          {urlError && <p role="alert" className="text-xs text-destructive">Bitte eine gültige Bildadresse eingeben.</p>}
+          <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={applyUrl}>
+            Bildadresse übernehmen
+          </Button>
+          {cover && (
+            <Button type="button" variant="ghost" size="sm" className="justify-self-start"
+              onClick={() => { setEditingUrl(false); setManualUrl(""); setUrlError(false); }}>
+              Abbrechen
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

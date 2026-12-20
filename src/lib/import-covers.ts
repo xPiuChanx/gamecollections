@@ -1,7 +1,6 @@
 import { collectionOf } from "./collections";
 import { searchBooks, searchFilms } from "./collection-lookup";
-import { searchCoversFor } from "./covers";
-import { searchGameCovers } from "./game-covers";
+import { searchCovers, searchCoversFor } from "./covers";
 import type { GameInput } from "./games";
 
 export interface CoverProgress {
@@ -35,7 +34,7 @@ export async function findImportCover(game: GameInput, signal?: AbortSignal): Pr
   }
   const hits = category === "consoles"
     ? await searchCoversFor(title, "video game console", signal)
-    : (await searchGameCovers(title, game.platform, signal)).hits;
+    : await searchCovers(title, signal);
   return hits[0]?.url ?? null;
 }
 
