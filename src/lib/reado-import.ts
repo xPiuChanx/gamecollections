@@ -16,6 +16,12 @@ interface JsonObject {
   tagAssignments?: unknown;
   format?: unknown;
   coverUrl?: unknown;
+  cover_url?: unknown;
+  cover?: unknown;
+  imageUrl?: unknown;
+  image?: unknown;
+  url?: unknown;
+  src?: unknown;
 }
 
 function object(value: unknown): JsonObject {
@@ -24,6 +30,23 @@ function object(value: unknown): JsonObject {
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+/** Use the cover supplied by READO when it is a directly usable image URL. */
+export function readoCoverUrl(value: unknown): string | null {
+  const book = object(value);
+  const candidates = [book.coverUrl, book.cover_url, book.imageUrl, book.cover, book.image];
+  for (const candidate of candidates) {
+    const nested = object(candidate);
+    for (const raw of [candidate, nested.url, nested.src]) {
+      const url = text(raw);
+      try {
+        const parsed = new URL(url);
+        if (parsed.protocol === "https:" && parsed.hostname) return parsed.href;
+      } catch { /* Try the next READO image field. */ }
+    }
+  }
+  return null;
 }
 
 function normalized(value: string): string {
@@ -49,6 +72,7 @@ export interface ReadoImport {
   books: ReadoBook[];
   missingTitles: number;
   duplicates: number;
+  coverUpdates: { id: string; title: string; cover_url: string }[];
 }
 
 /** Read only the library and the fields needed for the collection. */
@@ -62,6 +86,17 @@ export function parseReadoLibrary(value: unknown, existing: readonly Game[]): Re
   }
   const isbnSeen = new Set(existing.flatMap((book) => bookIsbns(book.tags).map(isbnKey)).filter(Boolean));
   const titleSeen = new Set(existing.map((book) => normalized(book.title) + "|" + normalized(book.platform)));
+  const coverUpdates: ReadoImport["coverUpdates"] = [];
+  const updatedIds = new Set<string>();
+  const existingByIsbn = new Map<string, Game[]>();
+  const existingByTitle = new Map<string, Game[]>();
+  for (const book of existing) {
+    const key = normalized(book.title) + "|" + normalized(book.platform);
+    existingByTitle.set(key, [...(existingByTitle.get(key) ?? []), book]);
+    for (const isbn of new Set(bookIsbns(book.tags).map(isbnKey).filter(Boolean))) {
+      existingByIsbn.set(isbn, [...(existingByIsbn.get(isbn) ?? []), book]);
+    }
+  }
   const books: ReadoBook[] = [];
   let missingTitles = 0;
   let duplicates = 0;
@@ -76,8 +111,18 @@ export function parseReadoLibrary(value: unknown, existing: readonly Game[]): Re
       return isbn ? [isbn] : [];
     }))] : [];
     const titleKey = normalized(title) + "|" + normalized(authors || "Unbekannt");
+    const coverUrl = readoCoverUrl(raw);
     if (isbns.some((isbn) => isbnSeen.has(isbn)) || titleSeen.has(titleKey)) {
       duplicates++;
+      if (coverUrl) {
+        const byIsbn = [...new Set(isbns.flatMap((isbn) => existingByIsbn.get(isbn) ?? []))];
+        const matches = byIsbn.length ? byIsbn : existingByTitle.get(titleKey) ?? [];
+        const match = matches.length === 1 ? matches[0] : undefined;
+        if (match && match.cover_url !== coverUrl && !updatedIds.has(match.id)) {
+          coverUpdates.push({ id: match.id, title: match.title, cover_url: coverUrl });
+          updatedIds.add(match.id);
+        }
+      }
       return;
     }
     isbns.forEach((isbn) => isbnSeen.add(isbn));
@@ -89,9 +134,9 @@ export function parseReadoLibrary(value: unknown, existing: readonly Game[]): Re
     const format = /^(ebook|e-book|digital|audiobook)$/i.test(text(book.format)) ? "digital" : "retail";
     const input = withBookIsbns(withCollection(normalizeGameInput({
       title, platform: authors || "Unbekannt", status, format, service: null,
-      tags: categories, cover_url: text(book.coverUrl) || null,
+      tags: categories, cover_url: coverUrl,
     }), "books"), isbns);
     books.push({ row: index + 1, input, isbns });
   });
-  return { books, missingTitles, duplicates };
+  return { books, missingTitles, duplicates, coverUpdates };
 }
