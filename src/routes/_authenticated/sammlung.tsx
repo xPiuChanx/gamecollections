@@ -32,6 +32,7 @@ import { z } from "zod";
 import { GameDialog } from "@/components/game-dialog";
 import { CollectionItemDialog } from "@/components/collection-item-dialog";
 import { ImportDialog } from "@/components/import-dialog";
+import { ReadoImportDialog } from "@/components/reado-import-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -160,6 +161,7 @@ function CollectionPage() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [readoOpen, setReadoOpen] = useState(false);
   const [editing, setEditing] = useState<Game | null>(null);
   const [deleting, setDeleting] = useState<Game | null>(null);
 
@@ -393,6 +395,9 @@ function CollectionPage() {
             <Button variant="outline" className="justify-start" onClick={() => setImportOpen(true)}>
               <FileSpreadsheet /> Excel importieren
             </Button>
+            {category === "books" && <Button variant="outline" className="justify-start" onClick={() => setReadoOpen(true)}>
+              <FileSpreadsheet /> Aus READO importieren
+            </Button>}
           </section>
         </aside>
 
@@ -525,6 +530,7 @@ function CollectionPage() {
       />}
 
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} games={games} collection={category} />
+      {category === "books" && <ReadoImportDialog open={readoOpen} onOpenChange={setReadoOpen} books={games} />}
 
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent>

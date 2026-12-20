@@ -1,17 +1,18 @@
 import {
-  COLLECTIONS, collectionOf, collectionStatusLabel, filmYear, visibleTags, withCollection, withFilmYear, type CollectionType,
+  COLLECTIONS, bookIsbns, collectionOf, collectionStatusLabel, filmYear, visibleTags, withBookIsbns, withCollection, withFilmYear, type CollectionType,
 } from "./collections";
 import { parseImportRows, UNKNOWN_PLATFORM, canonicalPlatform, type ImportEntry, type ParsedSheet } from "./game-import";
 import { normalizeGameInput, parseTags, STATUSES, type Game, type GameInput } from "./games";
 
 type ExcelField = "title" | "platform" | "status" | "format" | "service" | "tags" |
-  "cover_url" | "collection" | "year";
+  "cover_url" | "collection" | "year" | "isbn";
 type Column = readonly [ExcelField, string];
 
 export function collectionExcelColumns(collection: CollectionType): readonly Column[] {
   const detail = { games: "Plattform", consoles: "Hersteller", books: "Autor", films: "Regie" }[collection];
   return [
     ["title", "Titel"], ["platform", detail],
+    ...(collection === "books" ? [["isbn", "ISBN"] as Column] : []),
     ...(collection === "films" ? [["year", "Erscheinungsjahr"] as Column] : []),
     ...(collection === "consoles" ? [] : [
       ["status", "Status"], ["format", "Format"], ["service", collection === "games" ? "Store" : "Bezugsdienst"],
@@ -31,6 +32,7 @@ export function collectionExcelRow(game: Game, collection: CollectionType): stri
     service: game.service ?? "", tags: visibleTags(game.tags).join(", "), cover_url: game.cover_url ?? "",
     collection: COLLECTIONS.find((entry) => entry.value === collection)!.label,
     year: collection === "films" ? filmYear(game.tags) : "",
+    isbn: collection === "books" ? bookIsbns(game.tags).join(", ") : "",
   };
   return collectionExcelColumns(collection).map(([field]) => values[field]);
 }
@@ -51,6 +53,7 @@ function fieldFor(header: string, collection: CollectionType): ExcelField | unde
   if (TITLE_KEYS.has(name)) return "title";
   if (["plattform", "platform", "konsole", "autor", "author", "regie", "regisseur", "hersteller", "manufacturer"].includes(name)) return "platform";
   if (["erscheinungsjahr", "jahr", "year", "releaseyear"].includes(name)) return "year";
+  if (name === "isbn") return "isbn";
   if (["status", "lesestatus", "filmstatus"].includes(name)) return "status";
   if (["format", "discdigital", "physicaldigital"].includes(name)) return "format";
   if (["store", "dienst", "bezugsdienst", "service"].includes(name)) return "service";
@@ -110,7 +113,9 @@ export function parseCollectionImportRows(rows: readonly (readonly unknown[])[],
       title: values.title, platform: detail || UNKNOWN_PLATFORM, status, format,
       service: values.service || null, tags: parseTags(values.tags ?? ""), cover_url: values.cover_url || null,
     }, collection);
-    const input = normalizeGameInput(collection === "films" ? withFilmYear(base, values.year ?? "") : base);
+    const enriched = collection === "films" ? withFilmYear(base, values.year ?? "")
+      : collection === "books" ? withBookIsbns(base, (values.isbn ?? "").split(",")) : base;
+    const input = normalizeGameInput(enriched);
     entries.push({ row: index + 1, input, missingPlatform: collection === "games" && !detail });
   });
   return { entries, unreadable, otherCollections };

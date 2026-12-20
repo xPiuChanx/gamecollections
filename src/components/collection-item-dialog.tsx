@@ -11,7 +11,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  COLLECTIONS, collectionStatus, collectionStatuses, collectionStatusLabel, filmYear, visibleTags, withCollection, withFilmYear,
+  COLLECTIONS, bookIsbns, collectionStatus, collectionStatuses, collectionStatusLabel, filmYear, visibleTags, withCollection, withFilmYear, withBookIsbns,
   type CollectionType,
 } from "@/lib/collections";
 import {
@@ -173,7 +173,8 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
       service: collection !== "consoles" && format === "digital" ? service.trim() || null : null,
       tags: parseTags(tags), cover_url: cover.trim() || null,
     }, collection);
-    onSave(collection === "films" ? withFilmYear(input, year) : input);
+    onSave(collection === "films" ? withFilmYear(input, year) : collection === "books"
+      ? withBookIsbns(input, item?.title === title.trim() ? bookIsbns(item.tags) : []) : input);
   }
   return (
     <form onSubmit={submit} className="grid gap-4">
