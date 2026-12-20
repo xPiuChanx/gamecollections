@@ -23,6 +23,7 @@ import { COLLECTIONS, type CollectionType } from "@/lib/collections";
 import { gamesQueryOptions } from "@/lib/games-queries";
 import { FORMAT_LABELS, type Game } from "@/lib/games";
 import { addImportCovers, type CoverProgress } from "@/lib/import-covers";
+import { parseSteamCsv } from "@/lib/steam-csv";
 
 interface ImportDialogProps {
   open: boolean;
@@ -81,12 +82,21 @@ function ImportForm({ games, collection, onClose, onBusyChange }: {
     setForced(new Set());
     setFileName(file.name);
     try {
-      const { readSheet } = await import("read-excel-file/browser");
-      const parsed = parseCollectionImportRows(await readSheet(file), collection);
+      let parsed: CollectionParsedSheet;
+      if (collection === "games" && /\.csv$/i.test(file.name)) {
+        parsed = parseSteamCsv(await file.text());
+      } else {
+        const { readSheet } = await import("read-excel-file/browser");
+        parsed = parseCollectionImportRows(await readSheet(file), collection);
+      }
       if (parsed.entries.length === 0) setError(`In dieser Datei wurden keine Einträge für ${definition.label} gefunden.`);
       else setSheet(parsed);
     } catch (cause) {
       console.error(cause);
+      if (collection === "games" && /\.csv$/i.test(file.name)) {
+        setError(cause instanceof Error ? cause.message : "Die CSV-Datei konnte nicht gelesen werden.");
+        return;
+      }
       setError("Die Datei konnte nicht gelesen werden. Bitte wähle eine Datei im Format .xlsx.");
     } finally {
       setReading(false);
@@ -148,13 +158,17 @@ function ImportForm({ games, collection, onClose, onBusyChange }: {
       </DialogHeader>
 
       <div className="grid gap-2">
+        {collection === "games" && <p className="text-xs text-muted-foreground">
+          Steam-CSV mit einer Spalte „Name“ oder „Titel“ wird als PC · Digital · Steam importiert.
+          Eine App-ID-Spalte kann für Cover verwendet werden. Spielzeiten werden nicht gespeichert.
+        </p>}
         <label htmlFor="import-file" className="text-sm font-medium">
-          Importdatei (.xlsx)
+          {collection === "games" ? "Importdatei (.xlsx oder Steam-CSV)" : "Importdatei (.xlsx)"}
         </label>
         <input
           id="import-file"
           type="file"
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          accept={collection === "games" ? ".csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
           onChange={(e) => void pickFile(e)}
           disabled={reading || run.isPending}
           className="block w-full min-w-0 rounded-md border border-input bg-transparent text-sm file:mr-3 file:border-0 file:bg-secondary file:px-3 file:py-2 file:text-sm file:font-medium file:text-secondary-foreground"
