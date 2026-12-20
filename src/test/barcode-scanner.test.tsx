@@ -14,6 +14,17 @@ vi.mock("@/lib/barcode.functions", () => ({ lookupBarcode: mocks.lookup }));
 afterEach(() => vi.restoreAllMocks());
 
 describe("barcode scanner", () => {
+  it("lets the overview choose a collection", async () => {
+    mocks.lookup.mockResolvedValue([{ title: "Nintendo Switch" }]);
+    const apply = vi.fn();
+    render(<BarcodeScanner onApply={apply} />);
+    fireEvent.click(screen.getByRole("button", { name: "Barcode scannen" }));
+    fireEvent.change(screen.getByLabelText("Sammlung"), { target: { value: "consoles" } });
+    fireEvent.change(screen.getByLabelText("Barcode oder ISBN"), { target: { value: "036000291452" } });
+    fireEvent.click(screen.getByRole("button", { name: "Suchen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Nintendo Switch" }));
+    expect(apply).toHaveBeenCalledWith({ title: "Nintendo Switch" }, "consoles");
+  });
   it("searches automatically when a frame is decoded", async () => {
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     mocks.open.mockResolvedValue({ getTracks: () => [] });

@@ -25,10 +25,10 @@ export function parseDnbRecords(xml: string): (BookHit & { isbn?: string })[] {
   });
 }
 
-export async function searchDnb(title: string): Promise<BookHit[]> {
+export async function searchDnb(title: string, isbn?: string): Promise<BookHit[]> {
   async function search(term: string) {
     const query = term.replace(/["\\]/g, " ").replace(/\s+/g, " ").trim();
-    const params = new URLSearchParams({ version: "1.1", operation: "searchRetrieve", query: `tit="${query}"`,
+    const params = new URLSearchParams({ version: "1.1", operation: "searchRetrieve", query: isbn ? `isbn=${isbn}` : `tit="${query}"`,
       recordSchema: "oai_dc", maximumRecords: "10" });
     const response = await fetch(`https://services.dnb.de/sru/dnb?${params}`, { signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error("DNB-Suche fehlgeschlagen");
@@ -36,7 +36,7 @@ export async function searchDnb(title: string): Promise<BookHit[]> {
   }
   let records = await search(title);
   const mainTitle = title.split(/\s*[:–—]\s*|\s+-\s+/)[0]?.trim();
-  if (!records.length && mainTitle && mainTitle !== title) records = await search(mainTitle);
+  if (!isbn && !records.length && mainTitle && mainTitle !== title) records = await search(mainTitle);
   return Promise.all(records.map(async ({ isbn, ...book }) => {
     if (!isbn) return book;
     const cover = `https://portal.dnb.de/opac/mvb/cover?isbn=${isbn}`;

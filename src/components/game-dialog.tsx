@@ -30,6 +30,7 @@ import {
   type GameStatus,
 } from "@/lib/games";
 import { cn } from "@/lib/utils";
+import type { BarcodeHit } from "@/lib/barcodes";
 
 interface GameDialogProps {
   open: boolean;
@@ -40,6 +41,7 @@ interface GameDialogProps {
   platforms: string[];
   services: string[];
   tags: string[];
+  scanned?: BarcodeHit | null;
 }
 
 const FORMATS: GameFormat[] = ["digital", "retail"];
@@ -63,18 +65,19 @@ function GameForm({
   platforms,
   services,
   tags,
+  scanned,
 }: GameDialogProps) {
-  const [title, setTitle] = useState(game?.title ?? "");
-  const [platform, setPlatform] = useState(game?.platform ?? "");
+  const [title, setTitle] = useState(game?.title ?? scanned?.title ?? "");
+  const [platform, setPlatform] = useState(game?.platform ?? scanned?.detail ?? "");
   const [status, setStatus] = useState<GameStatus>(game?.status ?? "backlog");
-  const [format, setFormat] = useState<GameFormat>(game?.format ?? "digital");
+  const [format, setFormat] = useState<GameFormat>(game?.format ?? (scanned ? "retail" : "digital"));
   const [service, setService] = useState(game?.service ?? "");
   const [tagText, setTagText] = useState(game?.tags.join(", ") ?? "");
-  const [cover, setCover] = useState<string | null>(game?.cover_url ?? null);
+  const [cover, setCover] = useState<string | null>(game?.cover_url ?? scanned?.cover ?? null);
   const [hits, setHits] = useState<CoverHit[]>([]);
   const [searching, setSearching] = useState(false);
   // While auto is on, the best match for the typed title becomes the cover.
-  const [auto, setAuto] = useState(!game?.cover_url);
+  const [auto, setAuto] = useState(!(game?.cover_url ?? scanned?.cover));
   const [searchRevision, setSearchRevision] = useState(0);
 
   useEffect(() => {

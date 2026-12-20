@@ -19,6 +19,7 @@ import {
 import { bookCoverHits, filmCoverHits, preferWikipediaCovers } from "@/lib/collection-covers";
 import { searchCoversFor, type CoverHit } from "@/lib/covers";
 import { parseTags, type Game, type GameInput, type GameStatus, type GameFormat } from "@/lib/games";
+import type { BarcodeHit } from "@/lib/barcodes";
 
 interface Props {
   open: boolean;
@@ -27,6 +28,7 @@ interface Props {
   item: Game | null;
   saving: boolean;
   onSave: (input: GameInput) => void;
+  scanned?: BarcodeHit | null;
 }
 
 export function CollectionItemDialog(props: Props) {
@@ -39,26 +41,26 @@ export function CollectionItemDialog(props: Props) {
   );
 }
 
-function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
+function ItemForm({ collection, item, saving, onSave, onOpenChange, scanned }: Props) {
   const definition = COLLECTIONS.find((entry) => entry.value === collection)!;
-  const [title, setTitle] = useState(item?.title ?? "");
-  const [detail, setDetail] = useState(item?.platform ?? "");
+  const [title, setTitle] = useState(item?.title ?? scanned?.title ?? "");
+  const [detail, setDetail] = useState(item?.platform ?? scanned?.detail ?? "");
   const [status, setStatus] = useState<GameStatus>(collectionStatus(item?.status ?? "backlog", collection));
   const [format, setFormat] = useState<GameFormat>(item?.format ?? "retail");
   const [service, setService] = useState(item?.service ?? "");
   const [tags, setTags] = useState(visibleTags(item?.tags ?? []).join(", "));
-  const [cover, setCover] = useState(item?.cover_url ?? "");
+  const [cover, setCover] = useState(item?.cover_url ?? scanned?.cover ?? "");
   const [bookHits, setBookHits] = useState<BookHit[]>([]);
   const [bookChoice, setBookChoice] = useState("");
   const [filmHits, setFilmHits] = useState<FilmHit[]>([]);
   const [filmChoice, setFilmChoice] = useState("");
-  const [year, setYear] = useState(filmYear(item?.tags ?? []));
+  const [year, setYear] = useState(filmYear(item?.tags ?? []) || scanned?.year || "");
   const [hits, setHits] = useState<CoverHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [revision, setRevision] = useState(0);
-  const detailEdited = useRef(Boolean(item?.platform && item.platform !== "Unbekannt"));
-  const coverEdited = useRef(Boolean(item?.cover_url));
-  const yearEdited = useRef(Boolean(filmYear(item?.tags ?? [])));
+  const detailEdited = useRef(Boolean((item?.platform && item.platform !== "Unbekannt") || scanned?.detail));
+  const coverEdited = useRef(Boolean(item?.cover_url || scanned?.cover));
+  const yearEdited = useRef(Boolean(filmYear(item?.tags ?? []) || scanned?.year));
   const automatic = collection !== "games";
 
   useEffect(() => {
@@ -173,7 +175,7 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
       tags: parseTags(tags), cover_url: cover.trim() || null,
     }, collection);
     onSave(collection === "films" ? withFilmYear(input, year) : collection === "books"
-      ? withBookIsbns(input, item?.title === title.trim() ? bookIsbns(item.tags) : []) : input);
+      ? withBookIsbns(input, item?.title === title.trim() ? bookIsbns(item.tags) : scanned?.isbn ? [scanned.isbn] : []) : input);
   }
   return (
     <form onSubmit={submit} className="grid gap-4">

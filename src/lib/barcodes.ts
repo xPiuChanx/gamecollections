@@ -1,12 +1,13 @@
 import type { CollectionType } from "./collections";
 
-export type ScannableCollection = Exclude<CollectionType, "consoles">;
+export type ScannableCollection = CollectionType;
 
 export interface BarcodeHit {
   title: string;
   detail?: string;
   year?: string;
   cover?: string;
+  isbn?: string;
 }
 
 /** Validate EAN/UPC check digits. ISBN-10 input is converted to ISBN-13. */

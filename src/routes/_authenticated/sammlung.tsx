@@ -30,6 +30,8 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { GameDialog } from "@/components/game-dialog";
+import { BarcodeScanner } from "@/components/barcode-scanner";
+import type { BarcodeHit, ScannableCollection } from "@/lib/barcodes";
 import { GameCover } from "@/components/game-cover";
 import { CollectionItemDialog } from "@/components/collection-item-dialog";
 import { ImportDialog } from "@/components/import-dialog";
@@ -164,6 +166,7 @@ function CollectionPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [readoOpen, setReadoOpen] = useState(false);
   const [editing, setEditing] = useState<Game | null>(null);
+  const [scanned, setScanned] = useState<BarcodeHit | null>(null);
   const [deleting, setDeleting] = useState<Game | null>(null);
 
   const facets = useMemo(() => collectionFacets(games, search, category), [games, search, category]);
@@ -269,6 +272,7 @@ function CollectionPage() {
   });
 
   function openEdit(game: Game) {
+    setScanned(null);
     setEditing(game);
     setDialogOpen(true);
   }
@@ -281,7 +285,17 @@ function CollectionPage() {
   }
 
   function openNew() {
+    setScanned(null);
     setEditing(null);
+    setDialogOpen(true);
+  }
+
+  async function applyScan(hit: BarcodeHit, target: ScannableCollection) {
+    if (overview || target !== category) {
+      await navigate({ to: ".", search: { category: target, ...(view ? { view } : {}) } });
+    }
+    setEditing(null);
+    setScanned(hit);
     setDialogOpen(true);
   }
 
@@ -299,6 +313,7 @@ function CollectionPage() {
           <h1 className="truncate text-2xl font-bold tracking-tight sm:text-3xl">Meine Sammlung</h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <BarcodeScanner collection={overview ? undefined : category} onApply={(hit, target) => void applyScan(hit, target)} />
           {!overview && <Button onClick={openNew}>
             <Plus />
             <span className="hidden sm:inline">{definition.singular} hinzufügen</span>
@@ -510,6 +525,7 @@ function CollectionPage() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         game={editing}
+        scanned={scanned}
         saving={save.isPending}
         onSave={(input) => save.mutate({ id: editing?.id ?? null, input })}
         platforms={unique([...facets.platform.map((f) => f.value), ...PLATFORM_SUGGESTIONS])}
@@ -520,6 +536,7 @@ function CollectionPage() {
         onOpenChange={setDialogOpen}
         collection={category}
         item={editing}
+        scanned={scanned}
         saving={save.isPending}
         onSave={(input) => save.mutate({ id: editing?.id ?? null, input })}
       />}

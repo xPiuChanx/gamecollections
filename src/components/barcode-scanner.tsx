@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { lookupBarcode } from "@/lib/barcode.functions";
 import { normalizeBarcode, type BarcodeHit, type ScannableCollection } from "@/lib/barcodes";
+import { COLLECTIONS } from "@/lib/collections";
 import { createBarcodeReader } from "@/lib/barcode-reader";
 import { scanVideoFrame } from "@/lib/barcode-enhancement";
 import { readBarcodePhoto } from "@/lib/barcode-photo";
@@ -70,9 +71,11 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
   </div>;
 }
 export function BarcodeScanner({ collection, onApply }: {
-  collection: ScannableCollection;
-  onApply: (hit: BarcodeHit) => void;
+  collection?: ScannableCollection | undefined;
+  onApply: (hit: BarcodeHit, collection: ScannableCollection) => void;
 }) {
+  const [selectedCollection, setSelectedCollection] = useState<ScannableCollection>(collection ?? "games");
+  const activeCollection = collection ?? selectedCollection;
   const [open, setOpen] = useState(false);
   const [camera, setCamera] = useState(false);
   const [code, setCode] = useState("");
@@ -102,7 +105,7 @@ export function BarcodeScanner({ collection, onApply }: {
     setBusy(true);
     setMessage("");
     try {
-      const results = await lookupBarcode({ data: { code: normalized, collection } });
+      const results = await lookupBarcode({ data: { code: normalized, collection: activeCollection } });
       if (id !== request.current) return;
       setHits(results);
       if (!results.length) setMessage("Kein Treffer. Du kannst den Eintrag über den Titel hinzufügen.");
@@ -111,7 +114,7 @@ export function BarcodeScanner({ collection, onApply }: {
     } finally {
       if (id === request.current) setBusy(false);
     }
-  }, [collection]);
+  }, [activeCollection]);
 
   const cameraError = useCallback(() => {
     setCamera(false);
@@ -144,6 +147,17 @@ export function BarcodeScanner({ collection, onApply }: {
           <DialogTitle>Barcode scannen</DialogTitle>
           <DialogDescription>Fotografiere den Barcode, starte den Live-Scan oder gib die Nummer ein.</DialogDescription>
         </DialogHeader>
+        {!collection && <label className="grid gap-2 text-sm">
+          Sammlung
+          <select className="h-10 rounded-md border border-input bg-background px-3" value={selectedCollection}
+            onChange={(event) => {
+              request.current++;
+              setSelectedCollection(event.target.value as ScannableCollection);
+              setHits([]); setMessage(""); setBusy(false);
+            }}>
+            {COLLECTIONS.map((entry) => <option key={entry.value} value={entry.value}>{entry.label}</option>)}
+          </select>
+        </label>}
         <input ref={photoInput} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1}
           aria-label="Barcode fotografieren" onChange={(event) => {
             const file = event.target.files?.[0];
@@ -170,7 +184,7 @@ export function BarcodeScanner({ collection, onApply }: {
         {hits.length > 0 && <div className="grid gap-2">
           <p className="text-sm text-muted-foreground">Passenden Treffer übernehmen</p>
           {hits.map((hit, index) => <Button key={index} type="button" variant="outline" className="h-auto justify-start whitespace-normal text-left"
-            onClick={() => { onApply(hit); changeOpen(false); }}>
+            onClick={() => { onApply(hit, activeCollection); changeOpen(false); }}>
             {[hit.title, hit.detail, hit.year].filter(Boolean).join(" · ")}
           </Button>)}
         </div>}
