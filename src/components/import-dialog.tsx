@@ -22,6 +22,7 @@ import {
 } from "@/lib/game-import";
 import { gamesQueryOptions } from "@/lib/games-queries";
 import { FORMAT_LABELS, type Game } from "@/lib/games";
+import { addImportCovers, type CoverProgress } from "@/lib/import-covers";
 
 interface ImportDialogProps {
   open: boolean;
@@ -32,10 +33,11 @@ interface ImportDialogProps {
 const BATCH = 500;
 
 export function ImportDialog({ open, onOpenChange, games }: ImportDialogProps) {
+  const [busy, setBusy] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(value) => { if (!busy) onOpenChange(value); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <ImportForm games={games} onClose={() => onOpenChange(false)} />
+        <ImportForm games={games} onClose={() => onOpenChange(false)} onBusyChange={setBusy} />
       </DialogContent>
     </Dialog>
   );
@@ -48,12 +50,15 @@ function skipReasonText(entry: ImportEntry, reason: SkipReason, match: string | 
   return `schon in der Sammlung (${where})`;
 }
 
-function ImportForm({ games, onClose }: { games: Game[]; onClose: () => void }) {
+function ImportForm({ games, onClose, onBusyChange }: {
+  games: Game[]; onClose: () => void; onBusyChange: (busy: boolean) => void;
+}) {
   const queryClient = useQueryClient();
   const [sheet, setSheet] = useState<ParsedSheet | null>(null);
   const [fileName, setFileName] = useState("");
   const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
+  const [coverProgress, setCoverProgress] = useState<CoverProgress | null>(null);
   // Row numbers of held-back games the user wants imported anyway.
   const [forced, setForced] = useState<Set<number>>(new Set());
 
@@ -67,6 +72,7 @@ function ImportForm({ games, onClose }: { games: Game[]; onClose: () => void }) 
     if (!file) return;
     setReading(true);
     setError("");
+    setCoverProgress(null);
     setSheet(null);
     setForced(new Set());
     setFileName(file.name);
@@ -93,22 +99,35 @@ function ImportForm({ games, onClose }: { games: Game[]; onClose: () => void }) 
   }
 
   const run = useMutation({
+    onMutate: () => {
+      onBusyChange(true);
+      setCoverProgress(null);
+    },
     mutationFn: async () => {
-      const rows = toImport.map((entry) => entry.input);
+      const { rows, found, missing } = await addImportCovers(
+        toImport.map((entry) => entry.input), setCoverProgress,
+      );
       for (let start = 0; start < rows.length; start += BATCH) {
         const { error: failed } = await supabase
           .from("games")
           .insert(rows.slice(start, start + BATCH));
         if (failed) throw failed;
       }
-      return rows.length;
+      return { count: rows.length, found, missing };
     },
-    onSuccess: (count) => {
-      toast.success(count === 1 ? "1 Spiel importiert" : `${count} Spiele importiert`);
+    onSuccess: ({ count, found, missing }) => {
+      toast.success(count === 1 ? "1 Eintrag importiert" : `${count} Einträge importiert`, {
+        description: missing > 0
+          ? `${found} Cover gefunden, für ${missing} Einträge fehlt noch ein Cover.`
+          : found > 0 ? `${found} Cover automatisch ergänzt.` : "Vorhandene Cover übernommen.",
+      });
       onClose();
     },
     onError: () => toast.error("Der Import hat nicht vollständig geklappt."),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: gamesQueryOptions.queryKey }),
+    onSettled: () => {
+      onBusyChange(false);
+      return queryClient.invalidateQueries({ queryKey: gamesQueryOptions.queryKey });
+    },
   });
 
   return (
@@ -117,7 +136,7 @@ function ImportForm({ games, onClose }: { games: Game[]; onClose: () => void }) 
         <DialogTitle>Spiele aus Excel importieren</DialogTitle>
         <DialogDescription>
           Spalte 1: Spielname · Spalte 2: Disc oder Digital · Spalte 3: digitaler Store · Spalte 4:
-          Konsole. Gelesen wird das erste Tabellenblatt.
+          Konsole. Gelesen wird das erste Tabellenblatt. Fehlende Cover werden beim Import automatisch gesucht.
         </DialogDescription>
       </DialogHeader>
 
@@ -221,8 +240,19 @@ function ImportForm({ games, onClose }: { games: Game[]; onClose: () => void }) 
         </div>
       )}
 
+      {run.isPending && <div role="status" aria-live="polite" className="grid gap-2 text-sm text-muted-foreground">
+        <p>{coverProgress && coverProgress.done < coverProgress.total
+          ? `Cover werden gesucht … ${coverProgress.done} von ${coverProgress.total}`
+          : "Einträge werden gespeichert …"}</p>
+        {coverProgress && coverProgress.total > 0 && <progress
+          aria-label="Fortschritt der Coversuche"
+          className="h-2 w-full accent-primary"
+          value={coverProgress.done}
+          max={coverProgress.total}
+        />}
+      </div>}
       <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onClose}>
+        <Button type="button" variant="ghost" onClick={onClose} disabled={run.isPending}>
           Abbrechen
         </Button>
         <Button

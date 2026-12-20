@@ -42,7 +42,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import { searchCovers } from "@/lib/covers";
+import { addImportCovers } from "@/lib/import-covers";
 import {
   COLLECTIONS, collectionOf, collectionStatus, collectionStatusLabel, visibleTags,
   type CollectionType,
@@ -212,13 +212,12 @@ function CollectionPage() {
 
   const fillCovers = useMutation({
     mutationFn: async (targets: Game[]) => {
-      let found = 0;
-      for (const game of targets) {
-        const url = (await searchCovers(game.title))[0]?.url;
+      const { rows, found } = await addImportCovers(targets, () => {});
+      for (const [index, game] of targets.entries()) {
+        const url = rows[index]?.cover_url;
         if (!url) continue;
         const { error } = await supabase.from("games").update({ cover_url: url }).eq("id", game.id);
         if (error) throw error;
-        found += 1;
       }
       return found;
     },
@@ -365,7 +364,7 @@ function CollectionPage() {
                   </Link>
                 </Button>
               )}
-              {category === "games" && missingCovers.length > 0 && (
+              {missingCovers.length > 0 && (
                 <Button
                   variant="outline"
                   size="sm"
