@@ -386,14 +386,14 @@ function CollectionPage() {
             onToggle={(v) => toggle("tag", v)}
             onClear={() => clearFacet("tag")}
           />
-          <section aria-label="Excel" className="grid gap-2 border-t pt-4">
-            <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Excel</h2>
+          <section aria-label="Import/Export" className="grid gap-2 border-t pt-4">
+            <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Import/Export</h2>
             <Button variant="outline" className="justify-start" onClick={() => downloadGameBackup(allGames, category)}
               disabled={games.length === 0}>
               <Download /> Backup herunterladen
             </Button>
             <Button variant="outline" className="justify-start" onClick={() => setImportOpen(true)}>
-              <FileSpreadsheet /> Excel importieren
+              <FileSpreadsheet /> Importieren
             </Button>
             {category === "books" && <Button variant="outline" className="justify-start" onClick={() => setReadoOpen(true)}>
               <FileSpreadsheet /> Aus READO importieren

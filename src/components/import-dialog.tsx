@@ -87,7 +87,7 @@ function ImportForm({ games, collection, onClose, onBusyChange }: {
       else setSheet(parsed);
     } catch (cause) {
       console.error(cause);
-      setError("Die Datei konnte nicht gelesen werden. Bitte wähle eine Excel-Datei (.xlsx).");
+      setError("Die Datei konnte nicht gelesen werden. Bitte wähle eine Datei im Format .xlsx.");
     } finally {
       setReading(false);
     }
@@ -137,7 +137,7 @@ function ImportForm({ games, collection, onClose, onBusyChange }: {
   return (
     <div className="grid min-w-0 gap-5">
       <DialogHeader>
-        <DialogTitle>{definition.label} aus Excel importieren</DialogTitle>
+        <DialogTitle>{definition.label} importieren</DialogTitle>
         <DialogDescription>
           Importiert wird nur in {definition.label}. Verwende am besten diese Spaltenüberschriften{" "}
           {collectionExcelColumns(collection).filter(([field]) => field !== "collection")
@@ -149,7 +149,7 @@ function ImportForm({ games, collection, onClose, onBusyChange }: {
 
       <div className="grid gap-2">
         <label htmlFor="import-file" className="text-sm font-medium">
-          Excel-Datei (.xlsx)
+          Importdatei (.xlsx)
         </label>
         <input
           id="import-file"
