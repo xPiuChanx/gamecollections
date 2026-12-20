@@ -55,13 +55,13 @@ import {
 import { downloadGameBackup } from "@/lib/game-backup";
 import { matchingFilmYear, searchFilms } from "@/lib/collection-lookup";
 import { collectionStats } from "@/lib/collection-stats";
+import { collectionFacets } from "@/lib/collection-facets";
 import { gamesQueryOptions } from "@/lib/games-queries";
 import {
   FORMAT_LABELS,
   PLATFORM_SUGGESTIONS,
   SERVICE_SUGGESTIONS,
   STATUSES,
-  countFacet,
   filterGames,
   filterValues,
   normalizeGameInput,
@@ -165,16 +165,7 @@ function CollectionPage() {
   const [editing, setEditing] = useState<Game | null>(null);
   const [deleting, setDeleting] = useState<Game | null>(null);
 
-  const facets = useMemo(
-    () => ({
-      platform: countFacet(games, (g) => g.platform),
-      status: countFacet(games, (g) => g.status),
-      format: countFacet(games, (g) => g.format),
-      service: countFacet(games, (g) => g.service),
-      tag: countFacet(games, (g) => visibleTags(g.tags)),
-    }),
-    [games],
-  );
+  const facets = useMemo(() => collectionFacets(games, search, category), [games, search, category]);
 
   const visible = useMemo(() => filterGames(games, category === "consoles" ? { ...search, format: undefined, status: undefined } : search), [games, search, category]);
   const { view, category: _category, ...activeFilters } = search;
