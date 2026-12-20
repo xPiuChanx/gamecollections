@@ -18,6 +18,7 @@ import {
   ImageDown,
   LayoutGrid,
   List,
+  Library,
   LogOut,
   Pencil,
   Plus,
@@ -52,6 +53,7 @@ import {
 } from "@/lib/collections";
 import { downloadGameBackup } from "@/lib/game-backup";
 import { matchingFilmYear, searchFilms } from "@/lib/collection-lookup";
+import { collectionStats } from "@/lib/collection-stats";
 import { gamesQueryOptions } from "@/lib/games-queries";
 import {
   FORMAT_LABELS,
@@ -89,12 +91,12 @@ export const Route = createFileRoute("/_authenticated/sammlung")({
   loader: ({ context }) => context.queryClient.ensureQueryData(gamesQueryOptions),
   head: () => ({
     meta: [
-      { title: "Meine Sammlung – Spielregal" },
-      { name: "description", content: "Deine Videospiele, sortiert nach deinen Kategorien." },
-      { property: "og:title", content: "Meine Sammlung – Spielregal" },
+      { title: "Meine Sammlung" },
+      { name: "description", content: "Deine Sammlung mit Spielen, Konsolen, Büchern und Filmen." },
+      { property: "og:title", content: "Meine Sammlung" },
       {
         property: "og:description",
-        content: "Deine Videospiele, sortiert nach deinen Kategorien.",
+        content: "Deine Sammlung mit Spielen, Konsolen, Büchern und Filmen.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -146,6 +148,7 @@ function unique(values: string[]): string[] {
 function CollectionPage() {
   const { data: allGames } = useSuspenseQuery(gamesQueryOptions);
   const search = Route.useSearch();
+  const overview = !search.category;
   const category: CollectionType = search.category ?? "games";
   const definition = COLLECTIONS.find((entry) => entry.value === category)!;
   const games = useMemo(() => allGames
@@ -284,10 +287,10 @@ function CollectionPage() {
     setDialogOpen(true);
   }
 
-  function changeCategory(value: CollectionType) {
+  function changeCategory(value: CollectionType | "overview") {
     void navigate({
       to: ".",
-      search: { ...(value === "games" ? {} : { category: value }), ...(view ? { view } : {}) },
+      search: { ...(value === "overview" ? {} : { category: value }), ...(view ? { view } : {}) },
     });
   }
 
@@ -295,15 +298,14 @@ function CollectionPage() {
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b pb-5">
         <div className="min-w-0">
-          <p className="font-mono text-xs uppercase tracking-[0.3em] text-primary">Spielregal</p>
           <h1 className="truncate text-2xl font-bold tracking-tight sm:text-3xl">Meine Sammlung</h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Button onClick={openNew}>
+          {!overview && <Button onClick={openNew}>
             <Plus />
             <span className="hidden sm:inline">{definition.singular} hinzufügen</span>
             <span className="sm:hidden">Neu</span>
-          </Button>
+          </Button>}
           <Button variant="ghost" size="icon" onClick={() => void signOut()} aria-label="Abmelden">
             <LogOut />
           </Button>
@@ -311,14 +313,18 @@ function CollectionPage() {
       </header>
 
       <nav aria-label="Sammlungen" className="mt-5 flex flex-wrap gap-2 border-b pb-4">
+        <Button type="button" variant={overview ? "default" : "outline"}
+          aria-current={overview ? "page" : undefined} onClick={() => changeCategory("overview")}>
+          <Library /> Gesamte Sammlung
+        </Button>
         {COLLECTIONS.map((entry) => {
           const Icon = { games: Gamepad2, consoles: Monitor, books: BookOpen, films: Clapperboard }[entry.value];
           return (
             <Button
               key={entry.value}
               type="button"
-              variant={category === entry.value ? "default" : "outline"}
-              aria-current={category === entry.value ? "page" : undefined}
+              variant={!overview && category === entry.value ? "default" : "outline"}
+              aria-current={!overview && category === entry.value ? "page" : undefined}
               onClick={() => changeCategory(entry.value)}
             >
               <Icon />
@@ -328,6 +334,7 @@ function CollectionPage() {
         })}
       </nav>
 
+      {overview ? <CollectionOverview items={allGames} /> : <>
       <div className="mt-6 grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <aside aria-label="Filter" className="grid content-start gap-6">
           <div className="relative">
@@ -397,7 +404,7 @@ function CollectionPage() {
             <div className="flex flex-wrap items-center gap-2">
               {hasFilters && (
                 <Button asChild variant="ghost" size="sm">
-                  <Link to="/sammlung" search={{ ...(view ? { view } : {}), ...(category !== "games" ? { category } : {}) }}>
+                  <Link to="/sammlung" search={{ ...(view ? { view } : {}), category }}>
                     Filter zurücksetzen
                   </Link>
                 </Button>
@@ -541,7 +548,51 @@ function CollectionPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      </>}
     </div>
+  );
+}
+
+function CollectionOverview({ items }: { items: Game[] }) {
+  const stats = useMemo(() => COLLECTIONS.map((entry) => collectionStats(items, entry.value)), [items]);
+  const icons = { games: Gamepad2, consoles: Monitor, books: BookOpen, films: Clapperboard };
+  return (
+    <section aria-label="Gesamte Sammlung" className="mt-6 grid gap-4">
+      <p className="text-sm text-muted-foreground">{items.length} Einträge in deiner Sammlung</p>
+      <div className="grid gap-4 md:grid-cols-2">
+        {stats.map((stat) => {
+          const Icon = icons[stat.category];
+          return (
+            <article key={stat.category} className="grid content-start gap-4 rounded-xl border bg-card p-5">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="flex items-center gap-2 text-xl font-semibold"><Icon className="size-5 text-primary" /> {stat.label}</h2>
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/sammlung" search={{ category: stat.category }} aria-label={`${stat.label} öffnen`}>Öffnen</Link>
+                </Button>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 rounded-lg bg-muted/50 px-3 py-2">
+                <span className="text-sm text-muted-foreground">{stat.ownershipLabel}</span>
+                <span className="text-2xl font-bold text-primary">{stat.total}</span>
+              </div>
+              {stat.statuses.length > 0 && <dl className="grid gap-2">
+                {stat.played !== null && <div className="flex justify-between gap-3 text-sm">
+                  <dt className="text-muted-foreground">Gespielt (begonnen)</dt>
+                  <dd className="font-medium tabular-nums">{stat.played}</dd>
+                </div>}
+                {stat.statuses.map((status) => <div key={status.label} className="flex justify-between gap-3 text-sm">
+                  <dt className="text-muted-foreground">{status.label}</dt>
+                  <dd className="font-medium tabular-nums">{status.count}</dd>
+                </div>)}
+              </dl>}
+              {stat.makers !== null && <dl className="flex justify-between gap-3 text-sm">
+                <dt className="text-muted-foreground">Hersteller</dt>
+                <dd className="font-medium tabular-nums">{stat.makers}</dd>
+              </dl>}
+            </article>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
