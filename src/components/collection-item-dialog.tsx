@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CoverPicker } from "@/components/game-dialog";
-import { BarcodeScanner } from "@/components/barcode-scanner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -182,14 +181,6 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
         <DialogTitle>{definition.singular} {item ? "bearbeiten" : "hinzufügen"}</DialogTitle>
         <DialogDescription>Angaben zur Sammlung eintragen.</DialogDescription>
       </DialogHeader>
-      {collection !== "consoles" && collection !== "games" && <BarcodeScanner collection={collection} onApply={(hit) => {
-        changeTitle(hit.title);
-        if (hit.detail) { detailEdited.current = true; setDetail(hit.detail); }
-        if (hit.year) { yearEdited.current = true; setYear(hit.year); }
-        if (hit.cover) { coverEdited.current = true; setCover(hit.cover); }
-        setFormat("retail");
-        setService("");
-      }} />}
       <div className="grid gap-2">
         <Label htmlFor="item-title">Titel</Label>
         <Input id="item-title" value={title} onChange={(e) => changeTitle(e.target.value)} required maxLength={200} autoFocus />

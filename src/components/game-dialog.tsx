@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { BarcodeScanner } from "@/components/barcode-scanner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -122,15 +121,6 @@ function GameForm({
           Titel und Plattform sind Pflicht, alles andere kannst du später ergänzen.
         </DialogDescription>
       </DialogHeader>
-
-      <BarcodeScanner collection="games" onApply={(hit) => {
-        setTitle(hit.title);
-        setPlatform(hit.detail ?? "");
-        setFormat("retail");
-        setService("");
-        setCover(hit.cover ?? null);
-        setAuto(!hit.cover);
-      }} />
 
       <div className="grid gap-2">
         <Label htmlFor="game-title">Titel</Label>
