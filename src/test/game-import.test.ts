@@ -85,3 +85,43 @@ describe("matching the spreadsheet against the collection", () => {
     expect(plan.skipped[0]?.reason).toBe("no-platform");
   });
 });
+
+describe("matching titles by their words", () => {
+  const skyrim = { title: "SKYRIM", platform: "PlayStation 5", format: "retail" as const };
+
+  it("treats a longer title containing the owned title as the same game", () => {
+    const { entries } = parseImportRows([row("The Elder Scrolls V - Skyrim")]);
+    const plan = planImport(entries, [skyrim]);
+    expect(plan.add).toHaveLength(0);
+    expect(plan.skipped[0]).toMatchObject({ reason: "similar", match: "SKYRIM" });
+  });
+
+  it("also matches when the owned title is the longer one", () => {
+    const { entries } = parseImportRows([row("Skyrim")]);
+    const owned = { ...skyrim, title: "The Elder Scrolls V: Skyrim" };
+    expect(planImport(entries, [owned]).add).toHaveLength(0);
+  });
+
+  it("still counts copies: listed twice, owned once, one is added", () => {
+    const { entries } = parseImportRows([
+      row("The Elder Scrolls V - Skyrim"),
+      row("The Elder Scrolls V - Skyrim"),
+    ]);
+    const plan = planImport(entries, [skyrim]);
+    expect(plan.add).toHaveLength(1);
+    expect(plan.skipped).toHaveLength(1);
+  });
+
+  it("lets the equal title claim the owned copy before a similar one", () => {
+    const { entries } = parseImportRows([row("Hades II"), row("Hades")]);
+    const plan = planImport(entries, [{ ...skyrim, title: "Hades" }]);
+    expect(plan.add.map((e) => e.input.title)).toEqual(["Hades II"]);
+    expect(plan.skipped[0]?.reason).toBe("duplicate");
+  });
+
+  it("does not match titles that only share some words", () => {
+    const { entries } = parseImportRows([row("FIFA 23"), row("Skyrim", "Disc", "", "Switch")]);
+    const plan = planImport(entries, [skyrim, { ...skyrim, title: "FIFA 22" }]);
+    expect(plan.add).toHaveLength(2);
+  });
+});

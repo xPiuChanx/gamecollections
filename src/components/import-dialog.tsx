@@ -13,7 +13,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
-import { parseImportRows, planImport, type ParsedSheet } from "@/lib/game-import";
+import {
+  parseImportRows,
+  planImport,
+  type ImportEntry,
+  type ParsedSheet,
+  type SkipReason,
+} from "@/lib/game-import";
 import { gamesQueryOptions } from "@/lib/games-queries";
 import { FORMAT_LABELS, type Game } from "@/lib/games";
 
@@ -33,6 +39,13 @@ export function ImportDialog({ open, onOpenChange, games }: ImportDialogProps) {
       </DialogContent>
     </Dialog>
   );
+}
+
+function skipReasonText(entry: ImportEntry, reason: SkipReason, match: string | undefined) {
+  const where = `${entry.input.platform}, ${FORMAT_LABELS[entry.input.format]}`;
+  if (reason === "no-platform") return "Konsole fehlt";
+  if (reason === "similar" && match) return `ähnlich wie „${match}“ in der Sammlung (${where})`;
+  return `schon in der Sammlung (${where})`;
 }
 
 function ImportForm({ games, onClose }: { games: Game[]; onClose: () => void }) {
@@ -145,7 +158,7 @@ function ImportForm({ games, onClose }: { games: Game[]; onClose: () => void }) 
             <div className="grid min-w-0 gap-2">
               <h3 className="text-sm font-medium">Wird nicht importiert</h3>
               <ul className="grid max-h-72 gap-1.5 overflow-y-auto pr-1">
-                {plan.skipped.map(({ entry, reason }) => {
+                {plan.skipped.map(({ entry, reason, match }) => {
                   const on = forced.has(entry.row);
                   return (
                     <li
@@ -156,10 +169,7 @@ function ImportForm({ games, onClose }: { games: Game[]; onClose: () => void }) 
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">{entry.input.title}</p>
                         <p className="truncate text-xs text-muted-foreground">
-                          Zeile {entry.row} ·{" "}
-                          {reason === "duplicate"
-                            ? `schon in der Sammlung (${entry.input.platform}, ${FORMAT_LABELS[entry.input.format]})`
-                            : "Konsole fehlt"}
+                          Zeile {entry.row} · {skipReasonText(entry, reason, match)}
                         </p>
                       </div>
                       <Button
@@ -177,8 +187,9 @@ function ImportForm({ games, onClose }: { games: Game[]; onClose: () => void }) 
                 })}
               </ul>
               <p className="text-xs text-muted-foreground">
-                Ein Spiel gilt als schon vorhanden, wenn Titel, Konsole und Disc/Digital
-                übereinstimmen. Ohne Konsole wird es als „Unbekannt“ eingetragen.
+                Ein Spiel gilt als schon vorhanden, wenn Konsole und Disc/Digital übereinstimmen und
+                der Titel gleich ist oder alle Wörter des einen Titels im anderen vorkommen. Ohne
+                Konsole wird es als „Unbekannt“ eingetragen.
               </p>
             </div>
           )}

@@ -16,11 +16,13 @@ export interface ImportEntry {
   missingPlatform: boolean;
 }
 
-export type SkipReason = "duplicate" | "no-platform";
+export type SkipReason = "duplicate" | "similar" | "no-platform";
 
 export interface SkippedEntry {
   entry: ImportEntry;
   reason: SkipReason;
+  /** Title of the game in the collection that a "similar" row was matched with. */
+  match?: string;
 }
 
 export interface ParsedSheet {
@@ -152,40 +154,105 @@ export function parseImportRows(rows: readonly (readonly unknown[])[]): ParsedSh
   return { entries, unreadable };
 }
 
-function gameKey(game: Pick<GameInput, "title" | "platform" | "format">): string {
-  const title = game.title.toLowerCase().replace(/[™®©]/g, "").replace(/\s+/g, " ").trim();
-  return `${title}|${canonicalPlatform(game.platform).toLowerCase()}|${game.format}`;
+const FILLER_WORDS = new Set(["the", "a", "an", "of", "and", "der", "die", "das", "und"]);
+
+/** The distinct words of a title, without punctuation, case, accents or filler words. */
+function titleWords(title: string): Set<string> {
+  const words = title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word && !FILLER_WORDS.has(word));
+  return new Set(words);
+}
+
+function containsAll(big: Set<string>, small: Set<string>): boolean {
+  if (small.size === 0 || small.size > big.size) return false;
+  for (const word of small) if (!big.has(word)) return false;
+  return true;
+}
+
+function sameWords(a: Set<string>, b: Set<string>): boolean {
+  return a.size === b.size && containsAll(a, b);
+}
+
+/** True when one title's words all appear in the other, e.g. "SKYRIM" and "The Elder Scrolls V - Skyrim". */
+export function titlesOverlap(a: string, b: string): boolean {
+  const first = titleWords(a);
+  const second = titleWords(b);
+  return containsAll(first, second) || containsAll(second, first);
+}
+
+function shelfKey(game: Pick<GameInput, "platform" | "format">): string {
+  return `${canonicalPlatform(game.platform).toLowerCase()}|${game.format}`;
+}
+
+interface OwnedGame {
+  title: string;
+  words: Set<string>;
+  used: boolean;
 }
 
 /**
  * Decides which rows to add so the collection holds each game as often as the
  * spreadsheet does: a game listed 3 times that is already there twice is added once.
- * A game counts as the same when title, console and disc/digital match.
+ * A game counts as the same when console and disc/digital match and the titles are
+ * equal, or one title's words are all part of the other ("similar").
  */
 export function planImport(
   entries: readonly ImportEntry[],
   library: readonly Pick<Game, "title" | "platform" | "format">[],
 ): ImportPlan {
-  const owned = new Map<string, number>();
+  const shelves = new Map<string, OwnedGame[]>();
   for (const game of library) {
-    const key = gameKey(game);
-    owned.set(key, (owned.get(key) ?? 0) + 1);
+    const key = shelfKey(game);
+    const shelf = shelves.get(key) ?? [];
+    shelf.push({ title: game.title, words: titleWords(game.title), used: false });
+    shelves.set(key, shelf);
   }
-  const add: ImportEntry[] = [];
-  const skipped: SkippedEntry[] = [];
+
+  const skipped = new Map<number, SkippedEntry>();
+  const open: { entry: ImportEntry; words: Set<string> }[] = [];
+
+  // Equal titles claim their copy first, so "Hades" is not used up by "Hades II".
   for (const entry of entries) {
     if (entry.missingPlatform) {
-      skipped.push({ entry, reason: "no-platform" });
+      skipped.set(entry.row, { entry, reason: "no-platform" });
       continue;
     }
-    const key = gameKey(entry.input);
-    const left = owned.get(key) ?? 0;
-    if (left > 0) {
-      owned.set(key, left - 1);
-      skipped.push({ entry, reason: "duplicate" });
+    const words = titleWords(entry.input.title);
+    const owned = shelves
+      .get(shelfKey(entry.input))
+      ?.find((game) => !game.used && sameWords(game.words, words));
+    if (owned) {
+      owned.used = true;
+      skipped.set(entry.row, { entry, reason: "duplicate" });
+    } else {
+      open.push({ entry, words });
+    }
+  }
+
+  const add: ImportEntry[] = [];
+  for (const { entry, words } of open) {
+    const owned = shelves
+      .get(shelfKey(entry.input))
+      ?.find(
+        (game) => !game.used && (containsAll(game.words, words) || containsAll(words, game.words)),
+      );
+    if (owned) {
+      owned.used = true;
+      skipped.set(entry.row, { entry, reason: "similar", match: owned.title });
     } else {
       add.push(entry);
     }
   }
-  return { add, skipped };
+
+  return {
+    add,
+    skipped: entries.flatMap((entry) => {
+      const held = skipped.get(entry.row);
+      return held ? [held] : [];
+    }),
+  };
 }
