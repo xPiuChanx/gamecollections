@@ -158,7 +158,11 @@ export function parseImportRows(rows: readonly (readonly unknown[])[]): ParsedSh
         platform: platform || UNKNOWN_PLATFORM,
         status: isBackup
           ? STATUSES.find((status) =>
-              [status.value.toLowerCase(), status.label.toLowerCase(), collectionStatusLabel(status.value, collection).toLowerCase()].includes(text(cells[4]).toLowerCase()),
+              [
+                status.value.toLowerCase(), status.label.toLowerCase(),
+                collectionStatusLabel(status.value, collection).toLowerCase(),
+                ...(collection === "books" && status.value === "playing" ? ["lese ich"] : []),
+              ].includes(text(cells[4]).toLowerCase()),
             )?.value ?? "backlog"
           : "backlog",
         format,

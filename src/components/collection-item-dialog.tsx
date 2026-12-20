@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { CoverPicker } from "@/components/game-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -9,6 +10,8 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { COLLECTIONS, collectionStatusLabel, visibleTags, withCollection, type CollectionType } from "@/lib/collections";
+import { searchBooks, searchConsoleManufacturer, type BookHit } from "@/lib/collection-lookup";
+import { searchCoversFor, type CoverHit } from "@/lib/covers";
 import { STATUSES, parseTags, type Game, type GameInput, type GameStatus, type GameFormat } from "@/lib/games";
 
 interface Props {
@@ -39,12 +42,97 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
   const [service, setService] = useState(item?.service ?? "");
   const [tags, setTags] = useState(visibleTags(item?.tags ?? []).join(", "));
   const [cover, setCover] = useState(item?.cover_url ?? "");
+  const [bookHits, setBookHits] = useState<BookHit[]>([]);
+  const [bookChoice, setBookChoice] = useState("");
+  const [hits, setHits] = useState<CoverHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const detailEdited = useRef(Boolean(item?.platform && item.platform !== "Unbekannt"));
+  const coverEdited = useRef(Boolean(item?.cover_url));
+  const automatic = collection === "consoles" || collection === "books";
+
+  useEffect(() => {
+    const query = title.trim();
+    if (!automatic || query.length < 2) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = setTimeout(() => {
+      setSearching(true);
+      async function lookup() {
+        if (collection === "books") {
+          let books: BookHit[] = [];
+          try { books = await searchBooks(query, signal); } catch { /* Cover search can still work. */ }
+          if (signal.aborted) return;
+          setBookHits(books);
+          const first = books[0];
+          setBookChoice(first?.key ?? "");
+          if (first && !detailEdited.current) setDetail(first.authors.join(", "));
+          const covers = books.flatMap((book) => book.cover ? [{ title: book.title, url: book.cover }] : []);
+          if (covers.length) {
+            setHits(covers);
+            if (!coverEdited.current) setCover(first?.cover ?? "");
+            if (!first?.cover) await findCovers("book");
+          } else {
+            await findCovers("book");
+          }
+        } else {
+          await Promise.all([
+            (async () => {
+              try {
+                const maker = await searchConsoleManufacturer(query, signal);
+                if (!signal.aborted && maker && !detailEdited.current) setDetail(maker);
+              } catch { /* Manufacturer can be entered manually. */ }
+            })(),
+            findCovers("video game console"),
+          ]);
+        }
+      }
+      async function findCovers(kind: string) {
+        try {
+          const found = await searchCoversFor(query, kind, signal);
+          if (signal.aborted) return;
+          setHits(found);
+          if (!coverEdited.current) setCover(found[0]?.url ?? "");
+        } catch { /* A missing online cover does not prevent saving. */ }
+      }
+      void lookup().finally(() => { if (!signal.aborted) setSearching(false); });
+    }, 500);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+      setSearching(false);
+    };
+  }, [title, collection, automatic, revision]);
+
+  function changeTitle(value: string) {
+    setTitle(value);
+    if (!automatic) return;
+    detailEdited.current = false;
+    coverEdited.current = false;
+    setDetail("");
+    setCover("");
+    setBookHits([]);
+    setBookChoice("");
+    setHits([]);
+  }
+
+  function chooseBook(key: string) {
+    const book = bookHits.find((entry) => entry.key === key);
+    if (!book) return;
+    setBookChoice(key);
+    detailEdited.current = true;
+    setDetail(book.authors.join(", "));
+    coverEdited.current = true;
+    setCover(book.cover ?? "");
+  }
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!title.trim()) return;
     onSave(withCollection({
-      title: title.trim(), platform: detail.trim() || "Unbekannt", status, format,
-      service: format === "digital" ? service.trim() || null : null,
+      title: title.trim(), platform: detail.trim() || "Unbekannt",
+      status: collection === "consoles" && !item ? "finished" : status,
+      format: collection === "consoles" && !item ? "retail" : format,
+      service: collection !== "consoles" && format === "digital" ? service.trim() || null : null,
       tags: parseTags(tags), cover_url: cover.trim() || null,
     }, collection));
   }
@@ -55,14 +143,26 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
         <DialogDescription>Angaben zur Sammlung eintragen.</DialogDescription>
       </DialogHeader>
       <div className="grid gap-2">
-        <Label htmlFor="item-title">Titel / Bezeichnung</Label>
-        <Input id="item-title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} autoFocus />
+        <Label htmlFor="item-title">Titel</Label>
+        <Input id="item-title" value={title} onChange={(e) => changeTitle(e.target.value)} required maxLength={200} autoFocus />
       </div>
       <div className="grid gap-2">
         <Label htmlFor="item-detail">{definition.detail}</Label>
-        <Input id="item-detail" value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={80} />
+        <Input id="item-detail" value={detail} onChange={(e) => { detailEdited.current = true; setDetail(e.target.value); }} maxLength={200} />
+        {searching && automatic && <p className="text-xs text-muted-foreground">Angaben werden gesucht …</p>}
       </div>
-      <div className="grid gap-2">
+      {collection === "books" && bookHits.length > 1 && <div className="grid gap-2">
+        <Label htmlFor="book-choice">Passenden Buchtreffer auswählen</Label>
+        <Select value={bookChoice} onValueChange={chooseBook}>
+          <SelectTrigger id="book-choice"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {bookHits.map((book) => <SelectItem key={book.key} value={book.key}>
+              {book.title} · {book.authors.join(", ") || "Autor unbekannt"}{book.year ? ` (${book.year})` : ""}
+            </SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>}
+      {collection !== "consoles" && <div className="grid gap-2">
         <Label htmlFor="item-status">Status</Label>
         <Select value={status} onValueChange={(v) => setStatus(v as GameStatus)}>
           <SelectTrigger id="item-status"><SelectValue /></SelectTrigger>
@@ -70,8 +170,8 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
             {STATUSES.map((s) => <SelectItem key={s.value} value={s.value}>{collectionStatusLabel(s.value, collection)}</SelectItem>)}
           </SelectContent>
         </Select>
-      </div>
-      <div className="grid gap-2">
+      </div>}
+      {collection !== "consoles" && <div className="grid gap-2">
         <Label htmlFor="item-format">Format</Label>
         <Select value={format} onValueChange={(v) => setFormat(v as GameFormat)}>
           <SelectTrigger id="item-format"><SelectValue /></SelectTrigger>
@@ -80,8 +180,8 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
             <SelectItem value="digital">Digital</SelectItem>
           </SelectContent>
         </Select>
-      </div>
-      {format === "digital" && <div className="grid gap-2">
+      </div>}
+      {collection !== "consoles" && format === "digital" && <div className="grid gap-2">
         <Label htmlFor="item-service">Bezugsdienst</Label>
         <Input id="item-service" value={service} onChange={(e) => setService(e.target.value)} maxLength={80} />
       </div>}
@@ -89,10 +189,16 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
         <Label htmlFor="item-tags">Eigene Kategorien</Label>
         <Input id="item-tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Mit Komma trennen" maxLength={300} />
       </div>
-      <div className="grid gap-2">
+      {automatic ? <CoverPicker
+        cover={cover || null}
+        hits={hits}
+        searching={searching}
+        onPick={(url) => { coverEdited.current = true; setCover(url ?? ""); }}
+        onSearchAgain={() => { coverEdited.current = false; setRevision((value) => value + 1); }}
+      /> : <div className="grid gap-2">
         <Label htmlFor="item-cover">Cover-Link (optional)</Label>
         <Input id="item-cover" type="url" pattern="https://.+" value={cover} onChange={(e) => setCover(e.target.value)} placeholder="https://…" />
-      </div>
+      </div>}
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Abbrechen</Button>
         <Button type="submit" disabled={saving}>{saving ? "Speichert …" : "Speichern"}</Button>

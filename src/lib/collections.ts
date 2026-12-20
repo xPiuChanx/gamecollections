@@ -31,7 +31,7 @@ export function withCollection(input: GameInput, collection: CollectionType): Ga
 
 export function collectionStatusLabel(status: GameStatus, collection: CollectionType): string {
   if (collection === "books") {
-    return { backlog: "Ungelesen", playing: "Lese ich", finished: "Gelesen", dropped: "Abgebrochen" }[status] ?? status;
+    return { backlog: "Ungelesen", playing: "Am Lesen", finished: "Gelesen", dropped: "Abgebrochen" }[status] ?? status;
   }
   if (collection === "films") {
     return { backlog: "Ungesehen", playing: "Schaue ich", finished: "Gesehen", dropped: "Abgebrochen" }[status] ?? status;

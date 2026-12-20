@@ -243,7 +243,7 @@ function GameForm({
   );
 }
 
-function CoverPicker({
+export function CoverPicker({
   cover,
   hits,
   searching,

@@ -29,12 +29,16 @@ interface WikiPage {
 
 /** Looks up box art for a game title on Wikipedia; best match first. */
 export async function searchCovers(title: string, signal?: AbortSignal): Promise<CoverHit[]> {
+  return searchCoversFor(title, "video game", signal);
+}
+
+export async function searchCoversFor(title: string, kind: string, signal?: AbortSignal): Promise<CoverHit[]> {
   const params = new URLSearchParams({
     action: "query",
     format: "json",
     origin: "*",
     generator: "search",
-    gsrsearch: `${title} video game`,
+    gsrsearch: `${title} ${kind}`,
     gsrlimit: "8",
     prop: "pageimages",
     piprop: "thumbnail",

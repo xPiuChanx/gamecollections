@@ -1,0 +1,88 @@
+export interface BookHit {
+  key: string;
+  title: string;
+  authors: string[];
+  year?: number;
+  cover?: string;
+}
+
+function normalized(value: string): string {
+  return value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+interface BookDocument {
+  key: string;
+  title: string;
+  author_name?: string[];
+  first_publish_year?: number;
+  cover_i?: number;
+}
+
+export async function searchBooks(title: string, signal?: AbortSignal): Promise<BookHit[]> {
+  const params = new URLSearchParams({
+    title, fields: "key,title,author_name,first_publish_year,cover_i", limit: "10",
+  });
+  const response = await fetch(`https://openlibrary.org/search.json?${params}`, signal ? { signal } : {});
+  if (!response.ok) throw new Error("Buchsuche fehlgeschlagen");
+  const data = await response.json() as { docs?: BookDocument[] };
+  const hits = (data.docs ?? []).filter((doc) => doc.key && doc.title).map((doc): BookHit => ({
+    key: doc.key,
+    title: doc.title,
+    authors: doc.author_name ?? [],
+    ...(doc.first_publish_year ? { year: doc.first_publish_year } : {}),
+    ...(doc.cover_i ? { cover: `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg?default=false` } : {}),
+  }));
+  const wanted = normalized(title);
+  return [...hits.filter((hit) => normalized(hit.title) === wanted),
+    ...hits.filter((hit) => normalized(hit.title) !== wanted)];
+}
+
+const CONSOLE_MANUFACTURERS: [RegExp, string][] = [
+  [/^(playstation|ps\s*[1-5]|psone|psp|ps\s*vita)\b/i, "Sony"],
+  [/^(xbox|x\s*360)\b/i, "Microsoft"],
+  [/^(nintendo|switch|game\s*boy|gamecube|super\s*nintendo|snes|nes|n64|wii|nds|3ds)\b/i, "Nintendo"],
+  [/^(sega|dreamcast|mega\s*drive|master\s*system|saturn|genesis)\b/i, "Sega"],
+  [/^steam\s*deck\b/i, "Valve"],
+  [/^atari\b/i, "Atari"],
+];
+
+interface Entity {
+  labels?: Record<string, { value: string }>;
+  claims?: Record<string, { mainsnak?: { datavalue?: { value?: { id?: string } } } }[]>;
+}
+
+async function wikidata(params: Record<string, string>, signal?: AbortSignal) {
+  const query = new URLSearchParams({ ...params, format: "json", origin: "*" });
+  const response = await fetch(`https://www.wikidata.org/w/api.php?${query}`, signal ? { signal } : {});
+  if (!response.ok) throw new Error("Herstellersuche fehlgeschlagen");
+  return await response.json() as { search?: { id: string; label?: string }[]; entities?: Record<string, Entity> };
+}
+
+export async function searchConsoleManufacturer(title: string, signal?: AbortSignal): Promise<string> {
+  const known = CONSOLE_MANUFACTURERS.find(([pattern]) => pattern.test(title.trim()));
+  if (known) return known[1];
+  const search = await wikidata({
+    action: "wbsearchentities", search: title, language: "de", uselang: "de", limit: "5", type: "item",
+  }, signal);
+  const ids = (search.search ?? []).filter((hit) => normalized(hit.label ?? "") === normalized(title))
+    .map((hit) => hit.id);
+  if (!ids.length) return "";
+  const entities = await wikidata({
+    action: "wbgetentities", ids: ids.join("|"), props: "claims",
+  }, signal);
+  const makers = [...new Set(Object.values(entities.entities ?? {}).flatMap((entity) =>
+    (entity.claims?.["P176"] ?? []).flatMap((claim) => {
+      const id = claim.mainsnak?.datavalue?.value?.id;
+      return id ? [id] : [];
+    })))];
+  if (!makers.length) return "";
+  const labels = await wikidata({
+    action: "wbgetentities", ids: makers.join("|"), props: "labels", languages: "de|en",
+  }, signal);
+  return [...new Set(makers.flatMap((id) => {
+    const label = labels.entities?.[id]?.labels;
+    const name = label?.["de"]?.value ?? label?.["en"]?.value;
+    return name ? [name] : [];
+  }))].join(", ");
+}
