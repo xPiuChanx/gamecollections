@@ -15,6 +15,14 @@ export interface FilmHit {
   cover?: string;
 }
 
+/** Only use an unambiguous title and, when available, the stored director. */
+export function matchingFilmYear(title: string, director: string, hits: FilmHit[]): string {
+  const exact = hits.filter((hit) => normalized(hit.title) === normalized(title) && hit.year);
+  const byDirector = director && director !== "Unbekannt" ? exact.filter((hit) =>
+    hit.directors.some((name) => normalized(name) === normalized(director))) : exact;
+  return byDirector.length === 1 ? String(byDirector[0]!.year) : "";
+}
+
 function normalized(value: string): string {
   return value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();

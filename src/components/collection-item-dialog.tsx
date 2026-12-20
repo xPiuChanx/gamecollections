@@ -10,7 +10,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  COLLECTIONS, collectionStatus, collectionStatuses, collectionStatusLabel, visibleTags, withCollection,
+  COLLECTIONS, collectionStatus, collectionStatuses, collectionStatusLabel, filmYear, visibleTags, withCollection, withFilmYear,
   type CollectionType,
 } from "@/lib/collections";
 import {
@@ -52,11 +52,13 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
   const [bookChoice, setBookChoice] = useState("");
   const [filmHits, setFilmHits] = useState<FilmHit[]>([]);
   const [filmChoice, setFilmChoice] = useState("");
+  const [year, setYear] = useState(filmYear(item?.tags ?? []));
   const [hits, setHits] = useState<CoverHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [revision, setRevision] = useState(0);
   const detailEdited = useRef(Boolean(item?.platform && item.platform !== "Unbekannt"));
   const coverEdited = useRef(Boolean(item?.cover_url));
+  const yearEdited = useRef(Boolean(filmYear(item?.tags ?? [])));
   const automatic = collection !== "games";
 
   useEffect(() => {
@@ -84,6 +86,7 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
           const first = films[0];
           setFilmChoice(first?.key ?? "");
           if (first && !detailEdited.current) setDetail(first.directors.join(", "));
+          if (first && !yearEdited.current) setYear(first.year ? String(first.year) : "");
           await showPreferredCovers("film", filmCoverHits(films));
         } else {
           await Promise.all([
@@ -133,6 +136,8 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
     setBookChoice("");
     setFilmHits([]);
     setFilmChoice("");
+    yearEdited.current = false;
+    setYear("");
     setHits([]);
   }
 
@@ -152,19 +157,22 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
     setFilmChoice(key);
     detailEdited.current = true;
     setDetail(film.directors.join(", "));
+    yearEdited.current = true;
+    setYear(film.year ? String(film.year) : "");
     coverEdited.current = true;
     setCover(film.cover ?? "");
   }
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!title.trim()) return;
-    onSave(withCollection({
+    const input = withCollection({
       title: title.trim(), platform: detail.trim() || "Unbekannt",
       status: collection === "consoles" && !item ? "finished" : status,
       format: collection === "consoles" ? "retail" : format,
       service: collection !== "consoles" && format === "digital" ? service.trim() || null : null,
       tags: parseTags(tags), cover_url: cover.trim() || null,
-    }, collection));
+    }, collection);
+    onSave(collection === "films" ? withFilmYear(input, year) : input);
   }
   return (
     <form onSubmit={submit} className="grid gap-4">
@@ -203,6 +211,11 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
             </SelectItem>)}
           </SelectContent>
         </Select>
+      </div>}
+      {collection === "films" && <div className="grid gap-2">
+        <Label htmlFor="film-year">Erscheinungsjahr</Label>
+        <Input id="film-year" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={year}
+          placeholder="Wird automatisch gesucht" onChange={(event) => { yearEdited.current = true; setYear(event.target.value); }} />
       </div>}
       {collection !== "consoles" && <div className="grid gap-2">
         <Label htmlFor="item-status">Status</Label>

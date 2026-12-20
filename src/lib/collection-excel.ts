@@ -1,17 +1,18 @@
 import {
-  COLLECTIONS, collectionOf, collectionStatusLabel, visibleTags, withCollection, type CollectionType,
+  COLLECTIONS, collectionOf, collectionStatusLabel, filmYear, visibleTags, withCollection, withFilmYear, type CollectionType,
 } from "./collections";
 import { parseImportRows, UNKNOWN_PLATFORM, canonicalPlatform, type ImportEntry, type ParsedSheet } from "./game-import";
 import { normalizeGameInput, parseTags, STATUSES, type Game, type GameInput } from "./games";
 
 type ExcelField = "title" | "platform" | "status" | "format" | "service" | "tags" |
-  "cover_url" | "collection";
+  "cover_url" | "collection" | "year";
 type Column = readonly [ExcelField, string];
 
 export function collectionExcelColumns(collection: CollectionType): readonly Column[] {
   const detail = { games: "Plattform", consoles: "Hersteller", books: "Autor", films: "Regie" }[collection];
   return [
     ["title", "Titel"], ["platform", detail],
+    ...(collection === "films" ? [["year", "Erscheinungsjahr"] as Column] : []),
     ...(collection === "consoles" ? [] : [
       ["status", "Status"], ["format", "Format"], ["service", collection === "games" ? "Store" : "Bezugsdienst"],
     ] as Column[]),
@@ -29,6 +30,7 @@ export function collectionExcelRow(game: Game, collection: CollectionType): stri
     format: game.format === "digital" ? "Digital" : collection === "games" ? "Disc" : "Physisch",
     service: game.service ?? "", tags: visibleTags(game.tags).join(", "), cover_url: game.cover_url ?? "",
     collection: COLLECTIONS.find((entry) => entry.value === collection)!.label,
+    year: collection === "films" ? filmYear(game.tags) : "",
   };
   return collectionExcelColumns(collection).map(([field]) => values[field]);
 }
@@ -48,6 +50,7 @@ function fieldFor(header: string, collection: CollectionType): ExcelField | unde
   const name = key(header);
   if (TITLE_KEYS.has(name)) return "title";
   if (["plattform", "platform", "konsole", "autor", "author", "regie", "regisseur", "hersteller", "manufacturer"].includes(name)) return "platform";
+  if (["erscheinungsjahr", "jahr", "year", "releaseyear"].includes(name)) return "year";
   if (["status", "lesestatus", "filmstatus"].includes(name)) return "status";
   if (["format", "discdigital", "physicaldigital"].includes(name)) return "format";
   if (["store", "dienst", "bezugsdienst", "service"].includes(name)) return "service";
@@ -103,10 +106,11 @@ export function parseCollectionImportRows(rows: readonly (readonly unknown[])[],
       entry.value, entry.label, collectionStatusLabel(entry.value, collection),
       ...(collection === "books" && entry.value === "playing" ? ["Lese ich"] : []),
     ].some((label) => key(label) === key(values.status ?? "")))?.value ?? (collection === "consoles" ? "finished" : "backlog");
-    const input: GameInput = normalizeGameInput(withCollection({
+    const base: GameInput = withCollection({
       title: values.title, platform: detail || UNKNOWN_PLATFORM, status, format,
       service: values.service || null, tags: parseTags(values.tags ?? ""), cover_url: values.cover_url || null,
-    }, collection));
+    }, collection);
+    const input = normalizeGameInput(collection === "films" ? withFilmYear(base, values.year ?? "") : base);
     entries.push({ row: index + 1, input, missingPlatform: collection === "games" && !detail });
   });
   return { entries, unreadable, otherCollections };

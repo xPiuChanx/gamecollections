@@ -9,6 +9,7 @@ export const COLLECTIONS = [
 
 export type CollectionType = (typeof COLLECTIONS)[number]["value"];
 const PREFIX = "__spielregal_collection:";
+const YEAR_PREFIX = "__spielregal_film_year:";
 
 // Keep existing games unchanged and store the category in the existing tags column.
 export function collectionOf(tags: readonly string[]): CollectionType {
@@ -21,12 +22,22 @@ export function collectionOf(tags: readonly string[]): CollectionType {
 }
 
 export function visibleTags(tags: readonly string[]): string[] {
-  return tags.filter((tag) => !tag.startsWith(PREFIX));
+  return tags.filter((tag) => !tag.startsWith(PREFIX) && !tag.startsWith(YEAR_PREFIX));
+}
+
+export function filmYear(tags: readonly string[]): string {
+  return tags.find((tag) => tag.startsWith(YEAR_PREFIX) && /^[0-9]{4}$/.test(tag.slice(YEAR_PREFIX.length)))?.slice(YEAR_PREFIX.length) ?? "";
+}
+
+export function withFilmYear(input: GameInput, year: string): GameInput {
+  const tags = input.tags.filter((tag) => !tag.startsWith(YEAR_PREFIX));
+  return { ...input, tags: /^[0-9]{4}$/.test(year.trim()) ? [...tags, YEAR_PREFIX + year.trim()] : tags };
 }
 
 export function withCollection(input: GameInput, collection: CollectionType): GameInput {
   const tags = visibleTags(input.tags);
-  return { ...input, tags: collection === "games" ? tags : [...tags, PREFIX + collection] };
+  const result = { ...input, tags: collection === "games" ? tags : [...tags, PREFIX + collection] };
+  return collection === "films" ? withFilmYear(result, filmYear(input.tags)) : result;
 }
 
 export function collectionStatus(status: GameStatus, collection: CollectionType): GameStatus {

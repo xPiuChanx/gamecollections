@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readSheet } from "read-excel-file/node";
 import { createGameBackup } from "@/lib/game-backup";
 import { parseCollectionImportRows } from "@/lib/collection-excel";
-import { collectionOf, withCollection, type CollectionType } from "@/lib/collections";
+import { collectionOf, filmYear, visibleTags, withCollection, withFilmYear, type CollectionType } from "@/lib/collections";
+import { matchingFilmYear } from "@/lib/collection-lookup";
 import type { Game } from "@/lib/games";
 
 function item(collection: CollectionType, title: string, platform: string): Game {
@@ -23,6 +24,23 @@ const items = [
 ];
 
 describe("category Excel files", () => {
+  it("preserves film years in backups without displaying them as categories", async () => {
+    const film = { ...items[3]!, ...withFilmYear(items[3]!, "2021") };
+    const data = await readSheet(Buffer.from(createGameBackup([film], "films")));
+    const restored = parseCollectionImportRows(data, "films").entries[0]!.input;
+    expect(filmYear(restored.tags)).toBe("2021");
+    expect(visibleTags(restored.tags)).toEqual(["Favorit"]);
+  });
+
+  it("only fills an unambiguous matching film year", () => {
+    const hits = [
+      { key: "1", title: "Dune", directors: ["Denis Villeneuve"], year: 2021 },
+      { key: "2", title: "Dune", directors: ["David Lynch"], year: 1984 },
+    ];
+    expect(matchingFilmYear("Dune", "Denis Villeneuve", hits)).toBe("2021");
+    expect(matchingFilmYear("Dune", "Unbekannt", hits)).toBe("");
+    expect(matchingFilmYear("Dune", "Anderer Regisseur", hits)).toBe("");
+  });
   it.each(["games", "consoles", "books", "films"] as const)("exports and restores only %s", async (category) => {
     const data = await readSheet(Buffer.from(createGameBackup(items, category)));
     expect(data[0]).not.toContain("ID");

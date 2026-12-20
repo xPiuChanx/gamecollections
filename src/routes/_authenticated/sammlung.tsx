@@ -47,10 +47,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { supabase } from "@/integrations/supabase/client";
 import { addImportCovers } from "@/lib/import-covers";
 import {
-  COLLECTIONS, collectionOf, collectionStatus, collectionStatusLabel, visibleTags,
+  COLLECTIONS, collectionOf, collectionStatus, collectionStatusLabel, filmYear, visibleTags, withFilmYear,
   type CollectionType,
 } from "@/lib/collections";
 import { downloadGameBackup } from "@/lib/game-backup";
+import { matchingFilmYear, searchFilms } from "@/lib/collection-lookup";
 import { gamesQueryOptions } from "@/lib/games-queries";
 import {
   FORMAT_LABELS,
@@ -170,10 +171,11 @@ function CollectionPage() {
     [games],
   );
 
-  const visible = useMemo(() => filterGames(games, category === "consoles" ? { ...search, format: undefined } : search), [games, search, category]);
+  const visible = useMemo(() => filterGames(games, category === "consoles" ? { ...search, format: undefined, status: undefined } : search), [games, search, category]);
   const { view, category: _category, ...activeFilters } = search;
   const hasFilters = Object.values(activeFilters).some(Boolean);
   const missingCovers = games.filter((g) => !g.cover_url);
+  const missingYears = category === "films" ? games.filter((g) => !filmYear(g.tags)) : [];
 
   function setFilter(key: "q" | "view", value: string | undefined) {
     void navigate({
@@ -240,6 +242,28 @@ function CollectionPage() {
     },
     onSuccess: (found) => toast.success(`${found} Cover gefunden`),
     onError: () => toast.error("Die Cover-Suche hat nicht geklappt."),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: gamesQueryOptions.queryKey }),
+  });
+
+  const fillFilmYears = useMutation({
+    mutationFn: async (targets: Game[]) => {
+      let found = 0;
+      let failed = 0;
+      for (const film of targets) {
+        try {
+          const year = matchingFilmYear(film.title, film.platform, await searchFilms(film.title));
+          if (!year) continue;
+          const { error } = await supabase.from("games").update({ tags: withFilmYear(film, year).tags }).eq("id", film.id);
+          if (error) throw error;
+          found++;
+        } catch { failed++; }
+      }
+      return { found, failed };
+    },
+    onSuccess: ({ found, failed }) => {
+      toast.success(`${found} Filmjahre ergänzt`);
+      if (failed) toast.error(`${failed} Suchen konnten nicht abgeschlossen werden.`);
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: gamesQueryOptions.queryKey }),
   });
 
@@ -316,14 +340,14 @@ function CollectionPage() {
               className="pl-9"
             />
           </div>
-          <FacetGroup
+          {category !== "consoles" && <FacetGroup
             title="Status"
             facets={facets.status}
             active={search.status}
             label={(value) => collectionStatusLabel(value as GameStatus, category)}
             onToggle={(v) => toggle("status", v)}
             onClear={() => clearFacet("status")}
-          />
+          />}
           <FacetGroup
             title={definition.detail}
             facets={facets.platform}
@@ -389,6 +413,10 @@ function CollectionPage() {
                   {fillCovers.isPending ? "Sucht Cover …" : "Fehlende Cover suchen"}
                 </Button>
               )}
+              {missingYears.length > 0 && <Button variant="outline" size="sm" disabled={fillFilmYears.isPending}
+                onClick={() => fillFilmYears.mutate(missingYears)}>
+                {fillFilmYears.isPending ? "Sucht Filmjahre …" : "Fehlende Filmjahre suchen"}
+              </Button>}
               <div role="group" aria-label="Ansicht" className="flex rounded-md border p-0.5">
                 <Button
                   variant={view === "liste" ? "ghost" : "secondary"}
@@ -437,11 +465,8 @@ function CollectionPage() {
                 >
                   <Cover game={game} className="h-16 w-12 rounded" />
                   <div className="grid min-w-0 gap-1.5">
-                    <h2 className="truncate font-semibold">{game.title}</h2>
+                    <ItemTitle game={game} />
                     <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
-                      <span className="font-mono font-normal text-muted-foreground">
-                        {game.platform}
-                      </span>
                       <GameBadges game={game} />
                     </div>
                   </div>
@@ -459,8 +484,7 @@ function CollectionPage() {
                 >
                   <Cover game={game} className="aspect-[3/4] w-full" />
                   <div className="flex grow flex-col gap-2 p-3">
-                    <h2 className="font-semibold leading-snug break-words">{game.title}</h2>
-                    <p className="font-mono text-xs text-muted-foreground">{game.platform}</p>
+                    <ItemTitle game={game} />
                     <div className="flex flex-wrap gap-1.5 text-xs font-medium">
                       <GameBadges game={game} />
                     </div>
@@ -620,16 +644,28 @@ function Cover({ game, className }: { game: Game; className: string }) {
   );
 }
 
+function ItemTitle({ game }: { game: Game }) {
+  const year = collectionOf(game.tags) === "films" ? filmYear(game.tags) : "";
+  const detail = game.platform === "Unbekannt" ? "" : game.platform;
+  const metadata = [detail, year].filter(Boolean).join(", ");
+  return (
+    <h2 className="font-semibold leading-snug break-words">
+      {game.title}{metadata && <span className="ml-1.5 text-sm font-normal text-muted-foreground">({metadata})</span>}
+    </h2>
+  );
+}
+
 function GameBadges({ game }: { game: Game }) {
   const category = collectionOf(game.tags);
   return (
     <>
-      <span className={cn("rounded-full px-2.5 py-1", STATUS_TONE[game.status])}>
+      {category !== "consoles" && <span className={cn("rounded-full px-2.5 py-1", STATUS_TONE[game.status])}>
         {collectionStatusLabel(game.status, category)}
-      </span>
-      {category !== "consoles" && <span className="rounded-full bg-secondary px-2.5 py-1">
+      </span>}
+      {category !== "consoles" && <span className={cn("rounded-full px-2.5 py-1",
+        game.format === "digital" ? "bg-sky-500/15 text-sky-300" : "bg-secondary text-secondary-foreground")}>
         {category !== "games" && game.format === "retail" ? "Physisch" : FORMAT_LABELS[game.format]}
-        {game.service ? ` · ${game.service}` : ""}
+        {game.format === "digital" && game.service && <span className="ml-1 font-normal text-muted-foreground">({game.service})</span>}
       </span>}
       {visibleTags(game.tags).map((tag) => (
         <span key={tag} className="rounded-full border px-2.5 py-1">
