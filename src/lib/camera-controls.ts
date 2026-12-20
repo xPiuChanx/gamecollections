@@ -3,7 +3,7 @@ export async function enableContinuousFocus(track: MediaStreamTrack): Promise<bo
   try {
     const caps = track.getCapabilities?.() as (MediaTrackCapabilities & { focusMode?: string[] }) | undefined;
     if (track.readyState === "ended" || !caps?.focusMode?.includes("continuous")) return false;
-    const focus: MediaTrackConstraintSet & { focusMode: string } = { focusMode: "continuous" };
+    const focus: MediaTrackConstraintSet & { focusMode: string } = { ...retainedZoom(track), focusMode: "continuous" };
     await track.applyConstraints({ ...track.getConstraints(), advanced: [focus] });
     return true;
   } catch {
@@ -14,7 +14,7 @@ export async function enableContinuousFocus(track: MediaStreamTrack): Promise<bo
 export function rearCameraConstraints(): MediaTrackConstraints {
   const video: MediaTrackConstraints & { focusMode: { ideal: string } } = {
     facingMode: { ideal: "environment" },
-    width: { ideal: 1280 }, height: { ideal: 720 }, aspectRatio: { ideal: 16 / 9 },
+    width: { ideal: 1920 }, height: { ideal: 1080 }, aspectRatio: { ideal: 16 / 9 },
     focusMode: { ideal: "continuous" },
   };
   return video;
@@ -29,6 +29,12 @@ type FocusAdjustment = MediaTrackConstraintSet & {
   focusDistance?: number;
   pointsOfInterest?: { x: number; y: number }[];
 };
+
+function retainedZoom(track: MediaStreamTrack): { zoom?: number } {
+  const advanced = track.getConstraints().advanced as ({ zoom?: number } & MediaTrackConstraintSet)[] | undefined;
+  const zoom = advanced?.find((item) => typeof item.zoom === "number")?.zoom;
+  return zoom === undefined ? {} : { zoom };
+}
 
 export function focusOptions(track: MediaStreamTrack, supportsPoints: boolean) {
   const caps = (track.getCapabilities?.() ?? {}) as FocusCapabilities;
@@ -46,7 +52,7 @@ export function focusOptions(track: MediaStreamTrack, supportsPoints: boolean) {
 export async function setCameraFocus(track: MediaStreamTrack, adjustment: FocusAdjustment): Promise<boolean> {
   if (track.readyState === "ended") return false;
   try {
-    await track.applyConstraints({ ...track.getConstraints(), advanced: [adjustment] });
+    await track.applyConstraints({ ...track.getConstraints(), advanced: [{ ...retainedZoom(track), ...adjustment }] });
     return true;
   } catch {
     return false;

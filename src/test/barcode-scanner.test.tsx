@@ -4,6 +4,7 @@ import { BarcodeScanner } from "@/components/barcode-scanner";
 
 const mocks = vi.hoisted(() => ({
   decode: vi.fn(),
+  open: vi.fn(),
   lookup: vi.fn(),
   stop: vi.fn(),
 }));
@@ -11,14 +12,19 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@zxing/browser", () => ({
   BarcodeFormat: { EAN_13: 1, EAN_8: 2, UPC_A: 3 },
   BrowserMultiFormatReader: class {
-    decodeFromConstraints = mocks.decode;
+    decodeFromStream = mocks.decode;
   },
 }));
 vi.mock("@/lib/barcode.functions", () => ({ lookupBarcode: mocks.lookup }));
+vi.mock("@/lib/scanner-camera", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/scanner-camera")>(),
+  openScannerCamera: mocks.open,
+}));
 
 describe("barcode scanner", () => {
   it("searches automatically when a valid code is read", async () => {
     mocks.decode.mockResolvedValue({ stop: mocks.stop });
+    mocks.open.mockResolvedValue({ getVideoTracks: () => [], getTracks: () => [] });
     mocks.lookup.mockResolvedValue([{ title: "Testbuch" }]);
     render(<BarcodeScanner collection="books" onApply={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Barcode scannen" }));

@@ -8,9 +8,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { lookupBarcode } from "@/lib/barcode.functions";
 import { normalizeBarcode, type BarcodeHit, type ScannableCollection } from "@/lib/barcodes";
 import {
-  enableContinuousFocus, focusOptions, rearCameraConstraints, restoreAutomaticFocus, setCameraFocus, videoFocusPoint,
+  enableContinuousFocus, focusOptions, restoreAutomaticFocus, setCameraFocus, videoFocusPoint,
 } from "@/lib/camera-controls";
 import { createBarcodeReader, readBarcodePhoto } from "@/lib/barcode-reader";
+import { openScannerCamera, stopCamera } from "@/lib/scanner-camera";
 
 function CameraView({ onScan, onError }: { onScan: (code: string) => void; onError: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -21,17 +22,22 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
   const [distance, setDistance] = useState(0);
   const [marker, setMarker] = useState<{ x: number; y: number } | null>(null);
   const [focusStatus, setFocusStatus] = useState("");
+  const [cameraInfo, setCameraInfo] = useState("");
   const callbacks = useRef({ onScan, onError });
   callbacks.current = { onScan, onError };
   useEffect(() => {
     let stopped = false;
     let controls: IScannerControls | undefined;
+    let stream: MediaStream | undefined;
+    const controller = new AbortController();
     async function start() {
       try {
         const reader = await createBarcodeReader();
         if (stopped || !video.current) return;
-        const running = await reader.decodeFromConstraints(
-          { video: rearCameraConstraints(), audio: false }, video.current,
+        stream = await openScannerCamera(controller.signal);
+        if (stopped || !video.current) { stopCamera(stream); return; }
+        const running = await reader.decodeFromStream(
+          stream, video.current,
           (result, _error, scanner) => {
             if (!result || stopped) return;
             const code = normalizeBarcode(result.getText());
@@ -43,7 +49,6 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
         );
         if (stopped) { running.stop(); return; }
         controls = running;
-        const stream = video.current?.srcObject as MediaStream | null;
         const current = stream?.getVideoTracks()[0];
         if (current) {
           track.current = current;
@@ -52,8 +57,10 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
           const available = focusOptions(current, Boolean(supported?.pointsOfInterest));
           setOptions(available);
           const settings = current.getSettings() as MediaTrackSettings & { focusDistance?: number };
+          setCameraInfo([current.label || "Kamera ohne Bezeichnung",
+            settings.width && settings.height ? `${settings.width} × ${settings.height}` : "",
+          ].filter(Boolean).join(" · "));
           setDistance(settings.focusDistance ?? available.manual?.min ?? 0);
-          await enableContinuousFocus(current);
         }
       } catch {
         if (!stopped) callbacks.current.onError();
@@ -62,9 +69,11 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
     void start();
     return () => {
       stopped = true;
+      controller.abort();
       if (focusTimer.current) clearTimeout(focusTimer.current);
       track.current = null;
       controls?.stop();
+      if (stream) stopCamera(stream);
     };
   }, []);
 
@@ -109,7 +118,7 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
     </div>
     <p className="text-xs text-muted-foreground">
       {options?.tap && !manual ? "Zum Fokussieren auf das Bild tippen. " : ""}
-      Barcode ins Feld halten. Die Suche startet automatisch.
+      Barcode ins Feld halten und etwas Abstand lassen. Die Suche startet automatisch.
     </p>
     {options?.manual && <div className="grid gap-2">
       <Button type="button" variant="outline" size="sm" onClick={() => {
@@ -129,6 +138,7 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
     </p>}
     {options && <details className="text-xs text-muted-foreground">
       <summary>Kamera-Info</summary>
+      {cameraInfo && <p>{cameraInfo}</p>}
       <p>Tippen zum Fokussieren · {options.tap ? "vom Browser gemeldet" : "nicht verfügbar"}</p>
       <p>Fokuspunkt · {options.points ? "vom Browser gemeldet" : "nicht verfügbar"}</p>
       <p>Manueller Fokus · {options.manual ? "verfügbar" : "nicht verfügbar"}</p>
