@@ -5,7 +5,7 @@ import { parseImportRows, UNKNOWN_PLATFORM, canonicalPlatform, type ImportEntry,
 import { normalizeGameInput, parseTags, STATUSES, type Game, type GameInput } from "./games";
 
 type ExcelField = "title" | "platform" | "status" | "format" | "service" | "tags" |
-  "cover_url" | "id" | "created_at" | "collection";
+  "cover_url" | "collection";
 type Column = readonly [ExcelField, string];
 
 export function collectionExcelColumns(collection: CollectionType): readonly Column[] {
@@ -19,7 +19,7 @@ export function collectionExcelColumns(collection: CollectionType): readonly Col
     ...(collection === "consoles" ? [
       ["status", "Status"], ["format", "Format"], ["service", "Bezugsdienst"],
     ] as Column[] : []),
-    ["id", "ID"], ["created_at", "Erstellt am"], ["collection", "Sammlung"],
+    ["collection", "Sammlung"],
   ];
 }
 
@@ -28,7 +28,7 @@ export function collectionExcelRow(game: Game, collection: CollectionType): stri
     title: game.title, platform: game.platform, status: collectionStatusLabel(game.status, collection),
     format: game.format === "digital" ? "Digital" : collection === "games" ? "Disc" : "Physisch",
     service: game.service ?? "", tags: visibleTags(game.tags).join(", "), cover_url: game.cover_url ?? "",
-    id: game.id, created_at: game.created_at, collection: COLLECTIONS.find((entry) => entry.value === collection)!.label,
+    collection: COLLECTIONS.find((entry) => entry.value === collection)!.label,
   };
   return collectionExcelColumns(collection).map(([field]) => values[field]);
 }
@@ -54,8 +54,6 @@ function fieldFor(header: string, collection: CollectionType): ExcelField | unde
   if (["kategorien", "eigenekategorien", "tags"].includes(name)) return "tags";
   if (["coverurl", "coverlink", "bildadresse", "cover"].includes(name)) return "cover_url";
   if (name === "sammlung") return "collection";
-  if (name === "id") return "id";
-  if (name === "erstelltam") return "created_at";
   return undefined;
 }
 
@@ -83,7 +81,7 @@ export function parseCollectionImportRows(rows: readonly (readonly unknown[])[],
   const header = consoleHeader || first.some((cell) => TITLE_KEYS.has(key(cell)));
   const columns = header
     ? first.map((name, index) => consoleHeader && index === 0 ? "title" as const : fieldFor(name, collection))
-    : collectionExcelColumns(collection).filter(([field]) => !["id", "created_at", "collection"].includes(field)).map(([field]) => field);
+    : collectionExcelColumns(collection).filter(([field]) => field !== "collection").map(([field]) => field);
   const entries: ImportEntry[] = [];
   const unreadable: number[] = [];
   const otherCollections: number[] = [];

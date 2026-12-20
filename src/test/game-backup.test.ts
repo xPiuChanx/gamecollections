@@ -16,7 +16,7 @@ const game: Game = {
 };
 
 describe("Excel backup", () => {
-  it("creates an XLSX archive with escaped text and all game fields", () => {
+  it("creates an XLSX archive with escaped text and no internal identifiers or dates", () => {
     const buffer = createGameBackup([game]);
     const view = new DataView(buffer);
     const bytes = new Uint8Array(buffer);
@@ -35,7 +35,8 @@ describe("Excel backup", () => {
     expect(view.getUint32(offset, true)).toBe(0x02014b50);
     expect(files.has("[Content_Types].xml")).toBe(true);
     expect(files.get("xl/worksheets/sheet1.xml")).toContain("Skyrim &amp; &quot;Friends&quot;");
-    expect(files.get("xl/worksheets/sheet1.xml")).toContain(game.id);
+    expect(files.get("xl/worksheets/sheet1.xml")).not.toContain(game.id);
+    expect(files.get("xl/worksheets/sheet1.xml")).not.toContain(game.created_at);
     expect(files.get("xl/worksheets/sheet1.xml")).toContain(game.cover_url);
   });
 

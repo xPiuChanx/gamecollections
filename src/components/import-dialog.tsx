@@ -140,7 +140,7 @@ function ImportForm({ games, collection, onClose, onBusyChange }: {
         <DialogTitle>{definition.label} aus Excel importieren</DialogTitle>
         <DialogDescription>
           Importiert wird nur in {definition.label}. Verwende am besten diese Spaltenüberschriften{" "}
-          {collectionExcelColumns(collection).filter(([field]) => !["id", "created_at", "collection"].includes(field))
+          {collectionExcelColumns(collection).filter(([field]) => field !== "collection")
             .map(([, label]) => label).join(", ")}.
           {" "}Gelesen wird das erste Tabellenblatt. Fehlende Cover werden automatisch gesucht.
           {collection === "games" && " Ohne Überschriften gilt Titel, Format, Store, Plattform."}

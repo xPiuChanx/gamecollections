@@ -25,6 +25,8 @@ const items = [
 describe("category Excel files", () => {
   it.each(["games", "consoles", "books", "films"] as const)("exports and restores only %s", async (category) => {
     const data = await readSheet(Buffer.from(createGameBackup(items, category)));
+    expect(data[0]).not.toContain("ID");
+    expect(data[0]).not.toContain("Erstellt am");
     const parsed = parseCollectionImportRows(data, category);
     expect(parsed.entries).toHaveLength(1);
     const restored = parsed.entries[0]!.input;
