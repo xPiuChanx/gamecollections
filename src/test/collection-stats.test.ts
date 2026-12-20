@@ -16,12 +16,12 @@ describe("collection overview", () => {
       entry("films", "playing"), entry("consoles", "finished", "Sony")];
     expect(collectionStats(items, "games")).toMatchObject({
       total: 2, played: 2, statuses: [
-        { label: "Ungespielt", count: 0 }, { label: "Läuft gerade", count: 1 },
-        { label: "Durchgespielt", count: 1 }, { label: "Abgebrochen", count: 0 },
+        { value: "backlog", label: "Ungespielt", count: 0 }, { value: "playing", label: "Läuft gerade", count: 1 },
+        { value: "finished", label: "Durchgespielt", count: 1 }, { value: "dropped", label: "Abgebrochen", count: 0 },
       ],
     });
-    expect(collectionStats(items, "books").statuses).toContainEqual({ label: "Am Lesen", count: 1 });
-    expect(collectionStats(items, "films").statuses).toContainEqual({ label: "Ungesehen", count: 1 });
+    expect(collectionStats(items, "books").statuses).toContainEqual({ value: "playing", label: "Am Lesen", count: 1 });
+    expect(collectionStats(items, "films").statuses).toContainEqual({ value: "backlog", label: "Ungesehen", count: 1 });
     expect(collectionStats(items, "consoles")).toMatchObject({ total: 1, makers: 1, statuses: [] });
   });
 

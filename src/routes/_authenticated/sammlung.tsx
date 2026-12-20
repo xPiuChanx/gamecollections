@@ -576,24 +576,33 @@ function CollectionOverview({ items }: { items: Game[] }) {
                   <Link to="/sammlung" search={{ category: stat.category }} aria-label={`${stat.label} öffnen`}>Öffnen</Link>
                 </Button>
               </div>
-              <div className="flex items-baseline justify-between gap-3 rounded-lg bg-muted/50 px-3 py-2">
+              <Link to="/sammlung" search={{ category: stat.category }}
+                className="flex items-baseline justify-between gap-3 rounded-lg bg-muted/50 px-3 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
                 <span className="text-sm text-muted-foreground">{stat.ownershipLabel}</span>
                 <span className="text-2xl font-bold text-primary">{stat.total}</span>
-              </div>
-              {stat.statuses.length > 0 && <dl className="grid gap-2">
-                {stat.played !== null && <div className="flex justify-between gap-3 text-sm">
-                  <dt className="text-muted-foreground">Gespielt (begonnen)</dt>
-                  <dd className="font-medium tabular-nums">{stat.played}</dd>
-                </div>}
-                {stat.statuses.map((status) => <div key={status.label} className="flex justify-between gap-3 text-sm">
-                  <dt className="text-muted-foreground">{status.label}</dt>
-                  <dd className="font-medium tabular-nums">{status.count}</dd>
-                </div>)}
-              </dl>}
-              {stat.makers !== null && <dl className="flex justify-between gap-3 text-sm">
-                <dt className="text-muted-foreground">Hersteller</dt>
-                <dd className="font-medium tabular-nums">{stat.makers}</dd>
-              </dl>}
+              </Link>
+              {stat.statuses.length > 0 && <ul className="grid gap-1">
+                {stat.played !== null && <li>
+                  <Link to="/sammlung" search={{ category: stat.category, status: ["playing", "finished", "dropped"] }}
+                    className="flex justify-between gap-3 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+                    <span className="text-muted-foreground">Gespielt (begonnen)</span>
+                    <span className="font-medium tabular-nums">{stat.played}</span>
+                  </Link>
+                </li>}
+                {stat.statuses.map((status) => <li key={status.value}>
+                  <Link to="/sammlung" search={{ category: stat.category, status: status.value }}
+                    className="flex justify-between gap-3 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+                    <span className="text-muted-foreground">{status.label}</span>
+                    <span className="font-medium tabular-nums">{status.count}</span>
+                  </Link>
+                </li>)}
+              </ul>}
+              {stat.makers !== null && <Link to="/sammlung"
+                search={{ category: stat.category, platform: stat.makerNames.length ? stat.makerNames : undefined }}
+                className="flex justify-between gap-3 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+                <span className="text-muted-foreground">Hersteller</span>
+                <span className="font-medium tabular-nums">{stat.makers}</span>
+              </Link>}
             </article>
           );
         })}

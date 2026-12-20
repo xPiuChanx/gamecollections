@@ -11,12 +11,15 @@ const OWNERSHIP_LABELS: Record<CollectionType, string> = {
 export function collectionStats(items: readonly Game[], category: CollectionType) {
   const entries = items.filter((item) => collectionOf(item.tags) === category);
   const statuses = category === "consoles" ? [] : collectionStatuses(category).map((status) => ({
+    value: status.value,
     label: collectionStatusLabel(status.value, category),
     count: entries.filter((entry) => collectionStatus(entry.status, category) === status.value).length,
   }));
+  const makerNames = category === "consoles"
+    ? [...new Set(entries.map((entry) => entry.platform).filter((name) =>
+      name.trim() && name.trim().toLocaleLowerCase("de") !== "unbekannt"))] : [];
   const makers = category === "consoles"
-    ? new Set(entries.map((entry) => entry.platform.trim().toLocaleLowerCase("de"))
-      .filter((name) => name && name !== "unbekannt")).size : null;
+    ? new Set(makerNames.map((name) => name.trim().toLocaleLowerCase("de"))).size : null;
   return {
     category,
     label: COLLECTIONS.find((entry) => entry.value === category)!.label,
@@ -25,5 +28,6 @@ export function collectionStats(items: readonly Game[], category: CollectionType
     played: category === "games" ? entries.filter((entry) => entry.status !== "backlog").length : null,
     statuses,
     makers,
+    makerNames,
   };
 }
