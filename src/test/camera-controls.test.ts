@@ -1,27 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
-import { adjustCamera, cameraCapabilities } from "@/lib/camera-controls";
+import { enableContinuousFocus } from "@/lib/camera-controls";
 
-describe("camera controls", () => {
-  it("applies focus and zoom while keeping existing camera constraints", async () => {
+describe("camera autofocus", () => {
+  it("requests continuous focus when supported", async () => {
     const applyConstraints = vi.fn().mockResolvedValue(undefined);
     const track = {
-      readyState: "live", getConstraints: () => ({ width: 1920 }),
-      getCapabilities: () => ({ focusMode: ["continuous"], zoom: { min: 1, max: 3 } }),
-      applyConstraints,
+      readyState: "live", getConstraints: () => ({ width: 1280 }),
+      getCapabilities: () => ({ focusMode: ["continuous"] }), applyConstraints,
     } as unknown as MediaStreamTrack;
-    expect(cameraCapabilities(track).focusMode).toEqual(["continuous"]);
-    expect(await adjustCamera(track, { focusMode: "continuous", zoom: 2 })).toBe(true);
-    expect(applyConstraints).toHaveBeenCalledWith({
-      width: 1920, advanced: [{ focusMode: "continuous", zoom: 2 }],
-    });
+    expect(await enableContinuousFocus(track)).toBe(true);
+    expect(applyConstraints).toHaveBeenCalledWith({ width: 1280, advanced: [{ focusMode: "continuous" }] });
   });
 
-  it("handles unsupported controls and stopped cameras", async () => {
+  it("continues without focus controls when unavailable or rejected", async () => {
     const track = {
-      readyState: "live", getConstraints: () => ({}), applyConstraints: vi.fn().mockRejectedValue(new Error()),
+      readyState: "live", getCapabilities: () => ({ focusMode: ["continuous"] }),
+      getConstraints: () => ({}), applyConstraints: vi.fn().mockRejectedValue(new Error()),
     } as unknown as MediaStreamTrack;
-    expect(cameraCapabilities(track)).toEqual({});
-    expect(await adjustCamera(track, { zoom: 2 })).toBe(false);
-    expect(await adjustCamera({ ...track, readyState: "ended" } as MediaStreamTrack, { zoom: 2 })).toBe(false);
+    expect(await enableContinuousFocus(track)).toBe(false);
+    expect(await enableContinuousFocus({ ...track, getCapabilities: () => ({}) } as MediaStreamTrack)).toBe(false);
   });
 });
