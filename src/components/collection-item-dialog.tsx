@@ -236,6 +236,7 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
         <Input id="item-tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Mit Komma trennen" maxLength={300} />
       </div>
       {automatic ? <CoverPicker
+        title={title}
         cover={cover || null}
         hits={hits}
         searching={searching}
