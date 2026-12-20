@@ -18,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { googleCoverSearchUrl, searchCovers, type CoverHit } from "@/lib/covers";
+import { searchCovers, type CoverHit } from "@/lib/covers";
 import {
   FORMAT_LABELS,
   STATUSES,
@@ -132,7 +132,6 @@ function GameForm({
       </div>
 
       <CoverPicker
-        title={title}
         cover={cover}
         hits={hits}
         searching={searching}
@@ -245,34 +244,18 @@ function GameForm({
 }
 
 export function CoverPicker({
-  title,
   cover,
   hits,
   searching,
   onPick,
   onSearchAgain,
 }: {
-  title: string;
   cover: string | null;
   hits: CoverHit[];
   searching: boolean;
   onPick: (url: string | null) => void;
   onSearchAgain: () => void;
 }) {
-  const [clipboardMessage, setClipboardMessage] = useState("");
-
-  async function useClipboardImage() {
-    try {
-      const text = (await navigator.clipboard.readText()).trim();
-      const url = new URL(text);
-      if (url.protocol !== "https:") throw new Error("Ungültige Bildadresse");
-      onPick(url.href);
-      setClipboardMessage("Bildadresse übernommen.");
-    } catch {
-      setClipboardMessage("Bitte in Google Bilder die Bildadresse kopieren und den Browserzugriff auf die Zwischenablage erlauben.");
-    }
-  }
-
   return (
     <div className="grid gap-2">
       <p className="text-sm font-medium">Cover</p>
@@ -333,17 +316,7 @@ export function CoverPicker({
                 Ohne Cover
               </Button>
             )}
-            {title.trim() && <Button asChild type="button" variant="outline" size="sm">
-              <a href={googleCoverSearchUrl(title)} target="_blank" rel="noreferrer">Google Bilder</a>
-            </Button>}
-            {title.trim() && <Button type="button" variant="ghost" size="sm" onClick={() => void useClipboardImage()}>
-              Bildadresse übernehmen
-            </Button>}
           </div>
-          {title.trim() && <p className="text-xs text-muted-foreground">
-            Bei Google ein Bild öffnen, seine Bildadresse kopieren und hier übernehmen.
-          </p>}
-          {clipboardMessage && <p role="status" className="text-xs text-muted-foreground">{clipboardMessage}</p>}
         </div>
       </div>
     </div>

@@ -3,11 +3,6 @@ export interface CoverHit {
   url: string;
 }
 
-export function googleCoverSearchUrl(title: string): string {
-  const query = new URLSearchParams({ q: `${title.trim()} cover`, tbm: "isch" });
-  return `https://www.google.com/search?${query}`;
-}
-
 const ENDPOINT = "https://en.wikipedia.org/w/api.php";
 
 function normalize(text: string): string {
