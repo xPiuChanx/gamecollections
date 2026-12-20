@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
-import { Barcode, Camera, ScanLine } from "lucide-react";
+import { Barcode, ScanLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { lookupBarcode } from "@/lib/barcode.functions";
 import { normalizeBarcode, type BarcodeHit, type ScannableCollection } from "@/lib/barcodes";
 import { COLLECTIONS } from "@/lib/collections";
 import { createBarcodeReader } from "@/lib/barcode-reader";
 import { scanVideoFrame } from "@/lib/barcode-enhancement";
-import { readBarcodePhoto } from "@/lib/barcode-photo";
 import { openScannerCamera, stopCamera } from "@/lib/scanner-camera";
 
 function CameraView({ onScan, onError }: { onScan: (code: string) => void; onError: () => void }) {
@@ -78,18 +75,15 @@ export function BarcodeScanner({ collection, onApply }: {
   const activeCollection = collection ?? selectedCollection;
   const [open, setOpen] = useState(false);
   const [camera, setCamera] = useState(false);
-  const [code, setCode] = useState("");
   const [hits, setHits] = useState<BarcodeHit[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
-  const photoInput = useRef<HTMLInputElement>(null);
 
   function changeOpen(next: boolean) {
     request.current++;
     setOpen(next);
-    setCamera(false);
-    setCode("");
+    setCamera(next);
     setHits([]);
     setMessage("");
     setBusy(false);
@@ -99,9 +93,8 @@ export function BarcodeScanner({ collection, onApply }: {
     setCamera(false);
     setHits([]);
     const normalized = normalizeBarcode(value);
-    if (!normalized) { setMessage("Bitte einen gültigen EAN-, UPC- oder ISBN-Code eingeben."); return; }
+    if (!normalized) { setMessage("Barcode nicht erkannt. Bitte den Live-Scan erneut starten."); return; }
     const id = ++request.current;
-    setCode(normalized);
     setBusy(true);
     setMessage("");
     try {
@@ -118,24 +111,8 @@ export function BarcodeScanner({ collection, onApply }: {
 
   const cameraError = useCallback(() => {
     setCamera(false);
-    setMessage("Die Kamera konnte nicht geöffnet werden. Prüfe die Kamerafreigabe oder gib den Code ein.");
+    setMessage("Die Kamera konnte nicht geöffnet werden. Prüfe die Kamerafreigabe und starte den Live-Scan erneut.");
   }, []);
-
-  async function processPhoto(file: File) {
-    const id = ++request.current;
-    setBusy(true);
-    setMessage("Foto wird nachgeschärft und gelesen …");
-    try {
-      const code = await readBarcodePhoto(file);
-      if (id !== request.current) return;
-      if (code) { void search(code); return; }
-      setMessage("Kein Barcode erkannt. Bitte den ganzen Strichcode gut beleuchtet erneut fotografieren.");
-    } catch {
-      if (id === request.current) setMessage("Das Foto konnte nicht gelesen werden. Bitte erneut versuchen.");
-    } finally {
-      if (id === request.current) setBusy(false);
-    }
-  }
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
@@ -145,7 +122,7 @@ export function BarcodeScanner({ collection, onApply }: {
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Barcode scannen</DialogTitle>
-          <DialogDescription>Fotografiere den Barcode, starte den Live-Scan oder gib die Nummer ein.</DialogDescription>
+          <DialogDescription>Halte den Barcode vor die Kamera. Er wird automatisch live erkannt.</DialogDescription>
         </DialogHeader>
         {!collection && <label className="grid gap-2 text-sm">
           Sammlung
@@ -158,27 +135,10 @@ export function BarcodeScanner({ collection, onApply }: {
             {COLLECTIONS.map((entry) => <option key={entry.value} value={entry.value}>{entry.label}</option>)}
           </select>
         </label>}
-        <input ref={photoInput} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1}
-          aria-label="Barcode fotografieren" onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) void processPhoto(file);
-          }} />
-        <Button type="button" disabled={busy} onClick={() => {
-          flushSync(() => setCamera(false));
-          photoInput.current?.click();
-        }}><Camera /> Foto aufnehmen</Button>
         {camera ? <CameraView onScan={(value) => void search(value)} onError={cameraError} /> :
           <Button type="button" variant="outline" disabled={busy} onClick={() => { setMessage(""); setCamera(true); }}>
             <ScanLine /> Live-Scan starten
           </Button>}
-        <div className="flex gap-2">
-          <Input aria-label="Barcode oder ISBN" placeholder="Barcode oder ISBN" value={code}
-            onChange={(event) => setCode(event.target.value)} onKeyDown={(event) => {
-              if (event.key === "Enter") { event.preventDefault(); void search(code); }
-            }} />
-          <Button type="button" disabled={busy || !code.trim()} onClick={() => void search(code)}>Suchen</Button>
-        </div>
         {busy && <p role="status" className="text-sm text-muted-foreground">Sucht …</p>}
         {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
         {hits.length > 0 && <div className="grid gap-2">

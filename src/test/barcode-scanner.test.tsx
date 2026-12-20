@@ -2,26 +2,26 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BarcodeScanner } from "@/components/barcode-scanner";
 
-const mocks = vi.hoisted(() => ({ scan: vi.fn(), open: vi.fn(), lookup: vi.fn(), photo: vi.fn() }));
+const mocks = vi.hoisted(() => ({ scan: vi.fn(), open: vi.fn(), lookup: vi.fn() }));
 vi.mock("@/lib/barcode-reader", () => ({ createBarcodeReader: async () => ({}) }));
 vi.mock("@/lib/barcode-enhancement", () => ({ scanVideoFrame: mocks.scan }));
-vi.mock("@/lib/barcode-photo", () => ({ readBarcodePhoto: mocks.photo }));
 vi.mock("@/lib/scanner-camera", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/scanner-camera")>(),
   openScannerCamera: mocks.open,
 }));
 vi.mock("@/lib/barcode.functions", () => ({ lookupBarcode: mocks.lookup }));
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); });
 
 describe("barcode scanner", () => {
   it("lets the overview choose a collection", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    mocks.open.mockResolvedValue({ getTracks: () => [] });
+    mocks.scan.mockReturnValue("036000291452");
     mocks.lookup.mockResolvedValue([{ title: "Nintendo Switch" }]);
     const apply = vi.fn();
     render(<BarcodeScanner onApply={apply} />);
     fireEvent.click(screen.getByRole("button", { name: "Barcode scannen" }));
     fireEvent.change(screen.getByLabelText("Sammlung"), { target: { value: "consoles" } });
-    fireEvent.change(screen.getByLabelText("Barcode oder ISBN"), { target: { value: "036000291452" } });
-    fireEvent.click(screen.getByRole("button", { name: "Suchen" }));
     fireEvent.click(await screen.findByRole("button", { name: "Nintendo Switch" }));
     expect(apply).toHaveBeenCalledWith({ title: "Nintendo Switch" }, "consoles");
   });
@@ -32,7 +32,6 @@ describe("barcode scanner", () => {
     mocks.lookup.mockResolvedValue([{ title: "Testbuch" }]);
     render(<BarcodeScanner collection="books" onApply={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Barcode scannen" }));
-    fireEvent.click(screen.getByRole("button", { name: "Live-Scan starten" }));
     await waitFor(() => expect(mocks.lookup).toHaveBeenCalledWith({
       data: { code: "9780140328721", collection: "books" },
     }));
@@ -40,17 +39,12 @@ describe("barcode scanner", () => {
     expect(screen.queryByText("Manuell scharfstellen")).toBeNull();
   });
 
-  it("searches automatically after reading a photo", async () => {
-    mocks.photo.mockResolvedValue("9780140328721");
-    mocks.lookup.mockResolvedValue([{ title: "Testbuch" }]);
+  it("offers a live retry when the camera is unavailable", async () => {
+    mocks.open.mockRejectedValue(new Error("Camera unavailable"));
     render(<BarcodeScanner collection="books" onApply={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Barcode scannen" }));
-    const file = new File(["photo"], "barcode.jpg", { type: "image/jpeg" });
-    fireEvent.change(screen.getByLabelText("Barcode fotografieren"), { target: { files: [file] } });
-    await waitFor(() => expect(mocks.photo).toHaveBeenCalledWith(file));
-    await waitFor(() => expect(mocks.lookup).toHaveBeenCalledWith({
-      data: { code: "9780140328721", collection: "books" },
-    }));
-    expect(await screen.findByRole("button", { name: "Testbuch" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Live-Scan starten" })).toBeTruthy();
+    expect(screen.queryByLabelText("Barcode fotografieren")).toBeNull();
+    expect(screen.queryByLabelText("Barcode oder ISBN")).toBeNull();
   });
 });
