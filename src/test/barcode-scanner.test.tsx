@@ -2,9 +2,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BarcodeScanner } from "@/components/barcode-scanner";
 
-const mocks = vi.hoisted(() => ({ scan: vi.fn(), open: vi.fn(), lookup: vi.fn() }));
+const mocks = vi.hoisted(() => ({ scan: vi.fn(), open: vi.fn(), lookup: vi.fn(), photo: vi.fn() }));
 vi.mock("@/lib/barcode-reader", () => ({ createBarcodeReader: async () => ({}) }));
 vi.mock("@/lib/barcode-enhancement", () => ({ scanVideoFrame: mocks.scan }));
+vi.mock("@/lib/barcode-photo", () => ({ readBarcodePhoto: mocks.photo }));
 vi.mock("@/lib/scanner-camera", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/scanner-camera")>(),
   openScannerCamera: mocks.open,
@@ -20,11 +21,25 @@ describe("barcode scanner", () => {
     mocks.lookup.mockResolvedValue([{ title: "Testbuch" }]);
     render(<BarcodeScanner collection="books" onApply={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Barcode scannen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Live-Scan starten" }));
     await waitFor(() => expect(mocks.lookup).toHaveBeenCalledWith({
       data: { code: "9780140328721", collection: "books" },
     }));
     expect(await screen.findByRole("button", { name: "Testbuch" })).toBeTruthy();
-    expect(screen.queryByText("Foto mit Handy-Kamera")).toBeNull();
     expect(screen.queryByText("Manuell scharfstellen")).toBeNull();
+  });
+
+  it("searches automatically after reading a photo", async () => {
+    mocks.photo.mockResolvedValue("9780140328721");
+    mocks.lookup.mockResolvedValue([{ title: "Testbuch" }]);
+    render(<BarcodeScanner collection="books" onApply={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Barcode scannen" }));
+    const file = new File(["photo"], "barcode.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText("Barcode fotografieren"), { target: { files: [file] } });
+    await waitFor(() => expect(mocks.photo).toHaveBeenCalledWith(file));
+    await waitFor(() => expect(mocks.lookup).toHaveBeenCalledWith({
+      data: { code: "9780140328721", collection: "books" },
+    }));
+    expect(await screen.findByRole("button", { name: "Testbuch" })).toBeTruthy();
   });
 });

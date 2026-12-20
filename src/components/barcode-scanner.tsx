@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Barcode, Camera } from "lucide-react";
+import { flushSync } from "react-dom";
+import { Barcode, Camera, ScanLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -7,6 +8,7 @@ import { lookupBarcode } from "@/lib/barcode.functions";
 import { normalizeBarcode, type BarcodeHit, type ScannableCollection } from "@/lib/barcodes";
 import { createBarcodeReader } from "@/lib/barcode-reader";
 import { scanVideoFrame } from "@/lib/barcode-enhancement";
+import { readBarcodePhoto } from "@/lib/barcode-photo";
 import { openScannerCamera, stopCamera } from "@/lib/scanner-camera";
 
 function CameraView({ onScan, onError }: { onScan: (code: string) => void; onError: () => void }) {
@@ -78,11 +80,12 @@ export function BarcodeScanner({ collection, onApply }: {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
+  const photoInput = useRef<HTMLInputElement>(null);
 
   function changeOpen(next: boolean) {
     request.current++;
     setOpen(next);
-    setCamera(next);
+    setCamera(false);
     setCode("");
     setHits([]);
     setMessage("");
@@ -115,6 +118,22 @@ export function BarcodeScanner({ collection, onApply }: {
     setMessage("Die Kamera konnte nicht geöffnet werden. Prüfe die Kamerafreigabe oder gib den Code ein.");
   }, []);
 
+  async function processPhoto(file: File) {
+    const id = ++request.current;
+    setBusy(true);
+    setMessage("Foto wird nachgeschärft und gelesen …");
+    try {
+      const code = await readBarcodePhoto(file);
+      if (id !== request.current) return;
+      if (code) { void search(code); return; }
+      setMessage("Kein Barcode erkannt. Bitte den ganzen Strichcode gut beleuchtet erneut fotografieren.");
+    } catch {
+      if (id === request.current) setMessage("Das Foto konnte nicht gelesen werden. Bitte erneut versuchen.");
+    } finally {
+      if (id === request.current) setBusy(false);
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
@@ -123,10 +142,22 @@ export function BarcodeScanner({ collection, onApply }: {
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Barcode scannen</DialogTitle>
-          <DialogDescription>Halte den Strichcode vor die Kamera oder gib die Nummer ein.</DialogDescription>
+          <DialogDescription>Fotografiere den Barcode, starte den Live-Scan oder gib die Nummer ein.</DialogDescription>
         </DialogHeader>
+        <input ref={photoInput} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1}
+          aria-label="Barcode fotografieren" onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void processPhoto(file);
+          }} />
+        <Button type="button" disabled={busy} onClick={() => {
+          flushSync(() => setCamera(false));
+          photoInput.current?.click();
+        }}><Camera /> Foto aufnehmen</Button>
         {camera ? <CameraView onScan={(value) => void search(value)} onError={cameraError} /> :
-          <Button type="button" variant="outline" onClick={() => { setMessage(""); setCamera(true); }}><Camera /> Kamera starten</Button>}
+          <Button type="button" variant="outline" disabled={busy} onClick={() => { setMessage(""); setCamera(true); }}>
+            <ScanLine /> Live-Scan starten
+          </Button>}
         <div className="flex gap-2">
           <Input aria-label="Barcode oder ISBN" placeholder="Barcode oder ISBN" value={code}
             onChange={(event) => setCode(event.target.value)} onKeyDown={(event) => {

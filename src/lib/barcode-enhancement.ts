@@ -37,6 +37,28 @@ export function enhanceBarcodePixels(pixels: Uint8ClampedArray, width: number, h
   }
 }
 
+/** Try the original canvas, then a sharpened copy. */
+export function decodeEnhancedCanvas(
+  original: HTMLCanvasElement, enhanced: HTMLCanvasElement, reader: CanvasReader,
+): string | null {
+  const raw = original.getContext("2d", { willReadFrequently: true });
+  const processed = enhanced.getContext("2d", { willReadFrequently: true });
+  if (!raw || !processed) return null;
+  for (const canvas of [original, enhanced]) {
+    if (canvas.width !== original.width) canvas.width = original.width;
+    if (canvas.height !== original.height) canvas.height = original.height;
+  }
+  function decode(canvas: HTMLCanvasElement): string | null {
+    try { return normalizeBarcode(reader.decodeFromCanvas(canvas).getText()); } catch { return null; }
+  }
+  const direct = decode(original);
+  if (direct) return direct;
+  const image = raw.getImageData(0, 0, original.width, original.height);
+  enhanceBarcodePixels(image.data, original.width, original.height);
+  processed.putImageData(image, 0, 0);
+  return decode(enhanced);
+}
+
 /** Try the original frame, then an enhanced copy. No image leaves the device. */
 export function scanVideoFrame(
   video: HTMLVideoElement, reader: CanvasReader, original: HTMLCanvasElement,
@@ -54,17 +76,8 @@ export function scanVideoFrame(
     if (canvas.height !== height) canvas.height = height;
   }
   const raw = original.getContext("2d", { willReadFrequently: true });
-  const processed = enhanced.getContext("2d", { willReadFrequently: true });
-  if (!raw || !processed) return null;
+  if (!raw) return null;
   raw.drawImage(video, (video.videoWidth - sourceWidth) / 2, (video.videoHeight - sourceHeight) / 2,
     sourceWidth, sourceHeight, 0, 0, width, height);
-  function decode(canvas: HTMLCanvasElement): string | null {
-    try { return normalizeBarcode(reader.decodeFromCanvas(canvas).getText()); } catch { return null; }
-  }
-  const direct = decode(original);
-  if (direct) return direct;
-  const image = raw.getImageData(0, 0, width, height);
-  enhanceBarcodePixels(image.data, width, height);
-  processed.putImageData(image, 0, 0);
-  return decode(enhanced);
+  return decodeEnhancedCanvas(original, enhanced, reader);
 }
