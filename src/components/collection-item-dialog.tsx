@@ -161,7 +161,7 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange }: Props) {
     onSave(withCollection({
       title: title.trim(), platform: detail.trim() || "Unbekannt",
       status: collection === "consoles" && !item ? "finished" : status,
-      format: collection === "consoles" && !item ? "retail" : format,
+      format: collection === "consoles" ? "retail" : format,
       service: collection !== "consoles" && format === "digital" ? service.trim() || null : null,
       tags: parseTags(tags), cover_url: cover.trim() || null,
     }, collection));

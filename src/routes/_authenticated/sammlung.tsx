@@ -170,7 +170,7 @@ function CollectionPage() {
     [games],
   );
 
-  const visible = useMemo(() => filterGames(games, search), [games, search]);
+  const visible = useMemo(() => filterGames(games, category === "consoles" ? { ...search, format: undefined } : search), [games, search, category]);
   const { view, category: _category, ...activeFilters } = search;
   const hasFilters = Object.values(activeFilters).some(Boolean);
   const missingCovers = games.filter((g) => !g.cover_url);
@@ -331,14 +331,14 @@ function CollectionPage() {
             onToggle={(v) => toggle("platform", v)}
             onClear={() => clearFacet("platform")}
           />
-          <FacetGroup
+          {category !== "consoles" && <FacetGroup
             title="Format"
             facets={facets.format}
             active={search.format}
             label={(v) => (v === "retail" ? (category === "games" ? FORMAT_LABELS.retail : "Physisch") : FORMAT_LABELS.digital)}
             onToggle={(v) => toggle("format", v)}
             onClear={() => clearFacet("format")}
-          />
+          />}
           <FacetGroup
             title="Dienst"
             facets={facets.service}
@@ -536,15 +536,18 @@ function FacetGroup({
   onToggle: (value: string) => void;
   onClear: () => void;
 }) {
+  const [query, setQuery] = useState("");
   if (facets.length === 0) return null;
   const selected = filterValues(active);
   const displayLabel = (value: string) => label ? label(value) : value;
+  const term = query.trim().toLocaleLowerCase("de");
+  const matches = facets.filter((facet) => displayLabel(facet.value).toLocaleLowerCase("de").includes(term));
   const summary = selected.length === 0 ? "Alle" : selected.length === 1
     ? displayLabel(selected[0]!) : `${selected.length} ausgewählt`;
   return (
     <div>
       <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">{title}</h2>
-      <Popover>
+      <Popover onOpenChange={(open) => { if (!open) setQuery(""); }}>
         <PopoverTrigger asChild>
           <Button type="button" variant="outline" aria-label={`${title}: ${summary}`}
             className="mt-2 w-full justify-between gap-2 font-normal">
@@ -553,8 +556,14 @@ function FacetGroup({
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-2">
+          <div className="relative mb-2">
+            <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input aria-label={`${title} durchsuchen`} placeholder="Suchen …" value={query}
+              onChange={(event) => setQuery(event.target.value)} className="h-9 pl-8" />
+          </div>
           <div role="group" aria-label={title} className="grid max-h-64 gap-0.5 overflow-y-auto">
-            {facets.map((facet) => {
+            {matches.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">Keine Treffer</p>}
+            {matches.map((facet) => {
               const checked = selected.includes(facet.value);
               return (
                 <button key={facet.value} type="button" role="checkbox" aria-checked={checked}
@@ -618,10 +627,10 @@ function GameBadges({ game }: { game: Game }) {
       <span className={cn("rounded-full px-2.5 py-1", STATUS_TONE[game.status])}>
         {collectionStatusLabel(game.status, category)}
       </span>
-      <span className="rounded-full bg-secondary px-2.5 py-1">
+      {category !== "consoles" && <span className="rounded-full bg-secondary px-2.5 py-1">
         {category !== "games" && game.format === "retail" ? "Physisch" : FORMAT_LABELS[game.format]}
         {game.service ? ` · ${game.service}` : ""}
-      </span>
+      </span>}
       {visibleTags(game.tags).map((tag) => (
         <span key={tag} className="rounded-full border px-2.5 py-1">
           {tag}
