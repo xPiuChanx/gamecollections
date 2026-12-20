@@ -1,4 +1,5 @@
-import { COLLECTIONS, collectionOf, collectionStatusLabel, visibleTags } from "./collections";
+import { COLLECTIONS, collectionOf, collectionStatusLabel, visibleTags, type CollectionType } from "./collections";
+import { collectionExcelColumns, collectionExcelRow } from "./collection-excel";
 import type { Game } from "./games";
 
 const encoder = new TextEncoder();
@@ -76,8 +77,11 @@ function zipFiles(files: Record<string, string>): ArrayBuffer {
   return result.buffer;
 }
 
-export function createGameBackup(games: readonly Game[]): ArrayBuffer {
-  const rows = [
+export function createGameBackup(games: readonly Game[], collection?: CollectionType): ArrayBuffer {
+  const rows = collection ? [
+    collectionExcelColumns(collection).map(([, label]) => label),
+    ...games.filter((game) => collectionOf(game.tags) === collection).map((game) => collectionExcelRow(game, collection)),
+  ] : [
     ["Spielname", "Format", "Store", "Konsole", "Status", "Kategorien", "Cover-URL", "ID", "Erstellt am", "Sammlung"],
     ...games.map((game) => [
       game.title,
@@ -102,20 +106,20 @@ export function createGameBackup(games: readonly Game[]): ArrayBuffer {
   return zipFiles({
     "[Content_Types].xml": declaration + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     "_rels/.rels": declaration + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-    "xl/workbook.xml": declaration + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Spielregal" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    "xl/workbook.xml": declaration + `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${collection ? COLLECTIONS.find((entry) => entry.value === collection)!.label : "Spielregal"}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     "xl/_rels/workbook.xml.rels": declaration + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
     "xl/worksheets/sheet1.xml": declaration + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheet}</sheetData></worksheet>`,
   });
 }
 
-export function downloadGameBackup(games: readonly Game[]): void {
-  const file = new Blob([createGameBackup(games)], {
+export function downloadGameBackup(games: readonly Game[], collection: CollectionType): void {
+  const file = new Blob([createGameBackup(games, collection)], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `Spielregal-Backup-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  link.download = `Spielregal-${COLLECTIONS.find((entry) => entry.value === collection)!.label}-Backup-${new Date().toISOString().slice(0, 10)}.xlsx`;
   document.body.appendChild(link);
   link.click();
   link.remove();

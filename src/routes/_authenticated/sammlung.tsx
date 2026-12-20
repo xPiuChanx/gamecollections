@@ -258,24 +258,6 @@ function CollectionPage() {
           <h1 className="truncate text-2xl font-bold tracking-tight sm:text-3xl">Meine Sammlung</h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Button
-            variant="outline"
-            onClick={() => downloadGameBackup(allGames)}
-            disabled={allGames.length === 0}
-            aria-label="Excel-Backup herunterladen"
-            title="Excel-Backup herunterladen"
-          >
-            <Download />
-            <span className="hidden sm:inline">Backup</span>
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => setImportOpen(true)}
-            aria-label="Excel importieren"
-          >
-            <FileSpreadsheet />
-            <span className="hidden sm:inline">Excel importieren</span>
-          </Button>
           <Button onClick={openNew}>
             <Plus />
             <span className="hidden sm:inline">{definition.singular} hinzufügen</span>
@@ -349,6 +331,16 @@ function CollectionPage() {
             active={search.tag}
             onToggle={(v) => toggle("tag", v)}
           />
+          <section aria-label="Excel" className="grid gap-2 border-t pt-4">
+            <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Excel</h2>
+            <Button variant="outline" className="justify-start" onClick={() => downloadGameBackup(allGames, category)}
+              disabled={games.length === 0}>
+              <Download /> Backup herunterladen
+            </Button>
+            <Button variant="outline" className="justify-start" onClick={() => setImportOpen(true)}>
+              <FileSpreadsheet /> Excel importieren
+            </Button>
+          </section>
         </aside>
 
         <section aria-label={definition.label} className="min-w-0">
@@ -479,7 +471,7 @@ function CollectionPage() {
         onSave={(input) => save.mutate({ id: editing?.id ?? null, input })}
       />}
 
-      <ImportDialog open={importOpen} onOpenChange={setImportOpen} games={allGames} />
+      <ImportDialog open={importOpen} onOpenChange={setImportOpen} games={games} collection={category} />
 
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent>

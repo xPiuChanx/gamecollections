@@ -14,12 +14,12 @@ import {
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  parseImportRows,
   planImport,
   type ImportEntry,
-  type ParsedSheet,
   type SkipReason,
 } from "@/lib/game-import";
+import { collectionExcelColumns, parseCollectionImportRows, type CollectionParsedSheet } from "@/lib/collection-excel";
+import { COLLECTIONS, type CollectionType } from "@/lib/collections";
 import { gamesQueryOptions } from "@/lib/games-queries";
 import { FORMAT_LABELS, type Game } from "@/lib/games";
 import { addImportCovers, type CoverProgress } from "@/lib/import-covers";
@@ -28,33 +28,37 @@ interface ImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   games: Game[];
+  collection: CollectionType;
 }
 
 const BATCH = 500;
 
-export function ImportDialog({ open, onOpenChange, games }: ImportDialogProps) {
+export function ImportDialog({ open, onOpenChange, games, collection }: ImportDialogProps) {
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(value) => { if (!busy) onOpenChange(value); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <ImportForm games={games} onClose={() => onOpenChange(false)} onBusyChange={setBusy} />
+        <ImportForm key={collection} games={games} collection={collection} onClose={() => onOpenChange(false)} onBusyChange={setBusy} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function skipReasonText(entry: ImportEntry, reason: SkipReason, match: string | undefined) {
-  const where = `${entry.input.platform}, ${FORMAT_LABELS[entry.input.format]}`;
-  if (reason === "no-platform") return "Konsole fehlt";
+function skipReasonText(entry: ImportEntry, reason: SkipReason, match: string | undefined, collection: CollectionType) {
+  const where = collection === "games"
+    ? `${entry.input.platform}, ${FORMAT_LABELS[entry.input.format]}`
+    : entry.input.platform;
+  if (reason === "no-platform") return "Plattform fehlt";
   if (reason === "similar" && match) return `ähnlich wie „${match}“ in der Sammlung (${where})`;
   return `schon in der Sammlung (${where})`;
 }
 
-function ImportForm({ games, onClose, onBusyChange }: {
-  games: Game[]; onClose: () => void; onBusyChange: (busy: boolean) => void;
+function ImportForm({ games, collection, onClose, onBusyChange }: {
+  games: Game[]; collection: CollectionType; onClose: () => void; onBusyChange: (busy: boolean) => void;
 }) {
+  const definition = COLLECTIONS.find((entry) => entry.value === collection)!;
   const queryClient = useQueryClient();
-  const [sheet, setSheet] = useState<ParsedSheet | null>(null);
+  const [sheet, setSheet] = useState<CollectionParsedSheet | null>(null);
   const [fileName, setFileName] = useState("");
   const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
@@ -78,8 +82,8 @@ function ImportForm({ games, onClose, onBusyChange }: {
     setFileName(file.name);
     try {
       const { readSheet } = await import("read-excel-file/browser");
-      const parsed = parseImportRows(await readSheet(file));
-      if (parsed.entries.length === 0) setError("In dieser Datei wurden keine Spiele gefunden.");
+      const parsed = parseCollectionImportRows(await readSheet(file), collection);
+      if (parsed.entries.length === 0) setError(`In dieser Datei wurden keine Einträge für ${definition.label} gefunden.`);
       else setSheet(parsed);
     } catch (cause) {
       console.error(cause);
@@ -133,10 +137,13 @@ function ImportForm({ games, onClose, onBusyChange }: {
   return (
     <div className="grid min-w-0 gap-5">
       <DialogHeader>
-        <DialogTitle>Spiele aus Excel importieren</DialogTitle>
+        <DialogTitle>{definition.label} aus Excel importieren</DialogTitle>
         <DialogDescription>
-          Spalte 1: Spielname · Spalte 2: Disc oder Digital · Spalte 3: digitaler Store · Spalte 4:
-          Konsole. Gelesen wird das erste Tabellenblatt. Fehlende Cover werden beim Import automatisch gesucht.
+          Importiert wird nur in {definition.label}. Verwende am besten diese Spaltenüberschriften{" "}
+          {collectionExcelColumns(collection).filter(([field]) => !["id", "created_at", "collection"].includes(field))
+            .map(([, label]) => label).join(", ")}.
+          {" "}Gelesen wird das erste Tabellenblatt. Fehlende Cover werden automatisch gesucht.
+          {collection === "games" && " Ohne Überschriften gilt Titel, Format, Store, Plattform."}
         </DialogDescription>
       </DialogHeader>
 
@@ -167,7 +174,7 @@ function ImportForm({ games, onClose, onBusyChange }: {
             <div className="min-w-0 text-sm">
               <p className="truncate font-medium">{fileName}</p>
               <p className="text-muted-foreground" data-testid="import-summary">
-                {sheet.entries.length} Spiele in der Liste · {plan.add.length} neu ·{" "}
+                {sheet.entries.length} Einträge in der Liste · {plan.add.length} neu ·{" "}
                 {plan.skipped.length} nicht importiert
               </p>
             </div>
@@ -188,7 +195,7 @@ function ImportForm({ games, onClose, onBusyChange }: {
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">{entry.input.title}</p>
                         <p className="truncate text-xs text-muted-foreground">
-                          Zeile {entry.row} · {skipReasonText(entry, reason, match)}
+                          Zeile {entry.row} · {skipReasonText(entry, reason, match, collection)}
                         </p>
                       </div>
                       <Button
@@ -206,30 +213,34 @@ function ImportForm({ games, onClose, onBusyChange }: {
                 })}
               </ul>
               <p className="text-xs text-muted-foreground">
-                Ein Spiel gilt als schon vorhanden, wenn Konsole und Disc/Digital übereinstimmen und
-                der Titel gleich ist oder alle Wörter des einen Titels im anderen vorkommen. Ohne
-                Konsole wird es als „Unbekannt“ eingetragen.
+                Ein Eintrag gilt als schon vorhanden, wenn Detail und Format übereinstimmen und
+                der Titel gleich ist oder alle Wörter des einen Titels im anderen vorkommen.
               </p>
             </div>
           )}
 
           {sheet.unreadable.length > 0 && (
             <p className="text-xs text-muted-foreground">
-              Ohne Spielnamen und deshalb übersprungen: Zeile {sheet.unreadable.join(", ")}.
+              Ohne Titel und deshalb übersprungen: Zeile {sheet.unreadable.join(", ")}.
+            </p>
+          )}
+          {sheet.otherCollections.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Zu einer anderen Sammlung gehörende Zeilen wurden übersprungen: {sheet.otherCollections.join(", ")}.
             </p>
           )}
 
           {plan.add.length > 0 && (
             <details className="text-sm">
               <summary className="cursor-pointer text-muted-foreground">
-                Neue Spiele anzeigen ({plan.add.length})
+                Neue Einträge anzeigen ({plan.add.length})
               </summary>
               <ul className="mt-2 grid max-h-48 gap-1 overflow-y-auto pr-1">
                 {plan.add.map((entry) => (
                   <li key={entry.row} className="truncate">
                     {entry.input.title}{" "}
                     <span className="text-xs text-muted-foreground">
-                      · {entry.input.platform} · {FORMAT_LABELS[entry.input.format]}
+                      · {entry.input.platform}{collection !== "consoles" ? ` · ${FORMAT_LABELS[entry.input.format]}` : ""}
                       {entry.input.service ? ` · ${entry.input.service}` : ""}
                     </span>
                   </li>
@@ -263,8 +274,8 @@ function ImportForm({ games, onClose, onBusyChange }: {
           {run.isPending
             ? "Importiert …"
             : toImport.length === 1
-              ? "1 Spiel importieren"
-              : `${toImport.length} Spiele importieren`}
+              ? "1 Eintrag importieren"
+              : `${toImport.length} Einträge importieren`}
         </Button>
       </DialogFooter>
     </div>
