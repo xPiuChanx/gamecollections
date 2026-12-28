@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { GameDialog } from "@/components/game-dialog";
+import { VirtualCollectionList } from "@/components/virtual-collection-list";
 import { BarcodeScanner } from "@/components/barcode-scanner";
 import type { BarcodeHit, ScannableCollection } from "@/lib/barcodes";
 import { GameCover } from "@/components/game-cover";
@@ -457,13 +458,10 @@ function CollectionPage() {
               Kein Eintrag passt zu diesen Filtern.
             </div>
           ) : (
-            <ul className="grid gap-2">
-              {visible.map((game) => (
-                <li
-                  key={game.id}
-                  className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border bg-card p-2 pr-3"
-                  data-testid="game-row"
-                >
+            <VirtualCollectionList
+              items={visible}
+              renderItem={(game) => (
+                <>
                   <Cover game={game} className="h-16 w-12 rounded" />
                   <div className="grid min-w-0 gap-1.5">
                     <ItemTitle game={game} />
@@ -472,9 +470,9 @@ function CollectionPage() {
                     </div>
                   </div>
                   <GameActions game={game} onEdit={openEdit} onDelete={setDeleting} />
-                </li>
-              ))}
-            </ul>
+                </>
+              )}
+            />
           )}
         </section>
       </div>
