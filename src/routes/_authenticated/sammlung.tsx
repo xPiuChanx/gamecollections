@@ -16,8 +16,6 @@ import {
   Download,
   FileSpreadsheet,
   ImageDown,
-  LayoutGrid,
-  List,
   Library,
   LogOut,
   Pencil,
@@ -177,7 +175,7 @@ function CollectionPage() {
   const missingCovers = games.filter((g) => !g.cover_url);
   const missingYears = category === "films" ? games.filter((g) => !filmYear(g.tags)) : [];
 
-  function setFilter(key: "q" | "view", value: string | undefined) {
+  function setFilter(key: "q", value: string | undefined) {
     void navigate({
       to: ".",
       search: (prev) => ({ ...prev, [key]: value || undefined }),
@@ -439,26 +437,7 @@ function CollectionPage() {
                 onClick={() => fillFilmYears.mutate(missingYears)}>
                 {fillFilmYears.isPending ? "Sucht Filmjahre …" : "Fehlende Filmjahre suchen"}
               </Button>}
-              <div role="group" aria-label="Ansicht" className="flex rounded-md border p-0.5">
-                <Button
-                  variant={view === "liste" ? "ghost" : "secondary"}
-                  size="sm"
-                  aria-pressed={view !== "liste"}
-                  onClick={() => setFilter("view", undefined)}
-                >
-                  <LayoutGrid />
-                  Kacheln
-                </Button>
-                <Button
-                  variant={view === "liste" ? "secondary" : "ghost"}
-                  size="sm"
-                  aria-pressed={view === "liste"}
-                  onClick={() => setFilter("view", "liste")}
-                >
-                  <List />
-                  Liste
-                </Button>
-              </div>
+
             </div>
           </div>
 
@@ -477,7 +456,7 @@ function CollectionPage() {
             <div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
               Kein Eintrag passt zu diesen Filtern.
             </div>
-          ) : search.view === "liste" ? (
+          ) : (
             <ul className="grid gap-2">
               {visible.map((game) => (
                 <li
@@ -493,27 +472,6 @@ function CollectionPage() {
                     </div>
                   </div>
                   <GameActions game={game} onEdit={openEdit} onDelete={setDeleting} />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-              {visible.map((game) => (
-                <li
-                  key={game.id}
-                  className="flex flex-col overflow-hidden rounded-lg border bg-card"
-                  data-testid="game-card"
-                >
-                  <Cover game={game} className="aspect-[3/4] w-full" />
-                  <div className="flex grow flex-col gap-2 p-3">
-                    <ItemTitle game={game} />
-                    <div className="flex flex-wrap gap-1.5 text-xs font-medium">
-                      <GameBadges game={game} />
-                    </div>
-                    <div className="mt-auto flex justify-end">
-                      <GameActions game={game} onEdit={openEdit} onDelete={setDeleting} />
-                    </div>
-                  </div>
                 </li>
               ))}
             </ul>
