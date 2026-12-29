@@ -368,16 +368,6 @@ function CollectionPage() {
           </Button>
           <div className={cn("gap-6 lg:grid", filtersOpen ? "grid" : "hidden")}>
           <div className="grid gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                aria-label="Titel suchen"
-                placeholder="Titel suchen"
-                value={search.q ?? ""}
-                onChange={(e) => setFilter("q", e.target.value)}
-                className="pl-9"
-              />
-            </div>
             <Button type="button" variant="outline" className="justify-start" disabled={!hasFilters}
               onClick={clearAllFilters}>
               Alle Filter zurücksetzen
@@ -437,6 +427,11 @@ function CollectionPage() {
         </aside>
 
         <section aria-label={definition.label} className="min-w-0">
+          <div className="relative mb-4">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input aria-label="Titel suchen" placeholder="Titel suchen" value={search.q ?? ""}
+              onChange={(e) => setFilter("q", e.target.value)} className="pl-9" />
+          </div>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <p className="font-mono text-sm text-muted-foreground" data-testid="game-count">
               {visible.length} von {games.length} Einträgen
