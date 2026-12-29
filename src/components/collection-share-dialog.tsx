@@ -1,16 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, Link2, RefreshCw, Share2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { changeCollectionShare, shareSettingsQuery } from "@/lib/collection-sharing";
+import { shortenShareLink } from "@/lib/shorten-share-link";
 
 export function CollectionShareDialog() {
   const [open, setOpen] = useState(false);
   const [origin, setOrigin] = useState("");
   const [confirmRenew, setConfirmRenew] = useState(false);
+  const [shortUrl, setShortUrl] = useState("");
+  const [shortening, setShortening] = useState(false);
+  const [shorteningFailed, setShorteningFailed] = useState(false);
   const queryClient = useQueryClient();
   const settings = useQuery({ ...shareSettingsQuery, enabled: open });
   const change = useMutation({
@@ -23,7 +27,27 @@ export function CollectionShareDialog() {
     onError: () => toast.error("Die Freigabe konnte nicht geändert werden."),
   });
   const active = settings.data?.enabled === true;
-  const url = active ? `${origin}/freigabe/${settings.data!.token}` : "";
+  const token = active ? settings.data!.token : "";
+  const url = active ? `${origin}/freigabe/${token}` : "";
+
+  useEffect(() => {
+    if (!open || !token || !url) return;
+    let cancelled = false;
+    setShortUrl("");
+    setShorteningFailed(false);
+    setShortening(true);
+    void shortenShareLink(token, url).then((short) => {
+      if (!cancelled) setShortUrl(short);
+    }).catch(() => {
+      if (!cancelled) {
+        setShortUrl(url);
+        setShorteningFailed(true);
+      }
+    }).finally(() => {
+      if (!cancelled) setShortening(false);
+    });
+    return () => { cancelled = true; };
+  }, [open, token, url]);
 
   return <Dialog open={open} onOpenChange={(value) => {
     setOpen(value); setConfirmRenew(false);
@@ -48,13 +72,18 @@ export function CollectionShareDialog() {
         {active ? <>
           <div className="grid gap-2">
             <label htmlFor="share-url" className="text-sm">Öffentlicher Leselink</label>
-            <Input id="share-url" value={url} readOnly onFocus={(event) => event.target.select()} />
-            <Button variant="outline" onClick={async () => {
-              try { await navigator.clipboard.writeText(url); toast.success("Link kopiert"); }
+            <Input id="share-url" value={shortUrl || (shortening ? "Kurzlink wird erstellt …" : url)} readOnly
+              onFocus={(event) => event.target.select()} />
+            <Button variant="outline" disabled={shortening} onClick={async () => {
+              try { await navigator.clipboard.writeText(shortUrl || url); toast.success("Link kopiert"); }
               catch { toast.error("Bitte markiere und kopiere den Link aus dem Feld."); }
             }}><Copy /> Link kopieren</Button>
           </div>
-          <p className="text-sm text-muted-foreground">Dieser Link öffnet die Sammlung auf GitHub Pages. Leser brauchen dafür kein Lovable- oder GitHub-Konto.</p>
+          <p className="text-sm text-muted-foreground">
+            {shorteningFailed
+              ? "Der Kurzlink-Dienst war nicht erreichbar. Im Feld steht der lange Leselink."
+              : "Der Kurzlink öffnet die Sammlung auf GitHub Pages. is.gd erhält den Freigabelink samt Zugriffsschlüssel. Leser brauchen kein Lovable- oder GitHub-Konto."}
+          </p>
           <p className="text-sm text-muted-foreground">Der Link kann weitergegeben werden. Beim Deaktivieren oder Erneuern verliert der bisherige Link seinen Zugriff. Bereits angesehene Inhalte lassen sich nicht zurückholen.</p>
           {confirmRenew ? <div className="grid gap-3 rounded-lg border p-3">
             <p className="text-sm">Der bisherige Link wird ungültig. Möchtest du einen neuen erstellen?</p>
