@@ -157,6 +157,7 @@ function CollectionPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [readoOpen, setReadoOpen] = useState(false);
   const [editing, setEditing] = useState<Game | null>(null);
+  const dialogCategory = editing ? collectionOf(editing.tags) : category;
   const [scanned, setScanned] = useState<BarcodeHit | null>(null);
   const [deleting, setDeleting] = useState<Game | null>(null);
   const [failedBookCovers, setFailedBookCovers] = useState<Record<string, string>>({});
@@ -364,7 +365,7 @@ function CollectionPage() {
         })}
       </nav>
 
-      {overview ? <CollectionOverview items={allGames} /> : <>
+      {overview ? <CollectionOverview items={allGames} onEdit={openEdit} /> : <>
       <div className="mt-6 grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <aside aria-label="Filter" className="grid content-start gap-4">
           <Button type="button" variant="outline" className="justify-between lg:hidden"
@@ -490,7 +491,7 @@ function CollectionPage() {
         </section>
       </div>
 
-      {category === "games" ? <GameDialog
+      {dialogCategory === "games" ? <GameDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         game={editing}
@@ -503,7 +504,7 @@ function CollectionPage() {
       /> : <CollectionItemDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        collection={category}
+        collection={dialogCategory}
         item={editing}
         scanned={scanned}
         saving={save.isPending}
@@ -561,7 +562,7 @@ function CollectionPage() {
   );
 }
 
-function CollectionOverview({ items }: { items: Game[] }) {
+function CollectionOverview({ items, onEdit }: { items: Game[]; onEdit: (game: Game) => void }) {
   const [loanView, setLoanView] = useState<LoanType | null>(null);
   const stats = useMemo(() => COLLECTIONS.map((entry) => collectionStats(items, entry.value)), [items]);
   const loans = useMemo(() => items.reduce((counts, item) => {
@@ -595,7 +596,9 @@ function CollectionOverview({ items }: { items: Game[] }) {
         <VirtualCollectionList items={loanItems} renderItem={(game) => <>
           <Cover game={game} className="h-12 w-9 rounded" />
           <div className="grid min-w-0 gap-1"><ItemTitle game={game} /><GameBadges game={game} /></div>
-          <span />
+          <Button variant="ghost" size="icon" aria-label={`${game.title} bearbeiten`} onClick={() => onEdit(game)}>
+            <Pencil />
+          </Button>
         </>} />
       </section> : <div className="grid gap-4 md:grid-cols-2">
         {stats.map((stat) => {
