@@ -130,7 +130,12 @@ export function filterGames(games: Game[], filters: GameFilters): Game[] {
   const service = filterValues(filters.service);
   const tag = filterValues(filters.tag);
   return games.filter((game) => {
-    if (q && !game.title.toLowerCase().includes(q)) return false;
+    if (q) {
+      const titleMatches = game.title.toLocaleLowerCase("de").includes(q);
+      const authorMatches = game.tags.includes("__spielregal_collection:books") &&
+        game.platform.toLocaleLowerCase("de").includes(q);
+      if (!titleMatches && !authorMatches) return false;
+    }
     if (platform.length && !platform.includes(game.platform)) return false;
     if (status.length && !status.includes(game.status)) return false;
     if (format.length && !format.includes(game.format)) return false;

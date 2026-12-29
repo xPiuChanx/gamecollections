@@ -112,7 +112,8 @@ function SharedCollectionPage() {
         </div>
       </aside>
       <section aria-label={category?.label ?? "Gesamte Sammlung"} className="min-w-0">
-        <DebouncedTitleSearch value={search.q ?? ""} onChange={(value) => setFilter("q", value)} />
+        <DebouncedTitleSearch value={search.q ?? ""} onChange={(value) => setFilter("q", value)}
+          placeholder={category?.value === "books" ? "Titel oder Autor suchen" : "Titel suchen"} />
         <p className="mb-4 font-mono text-sm text-muted-foreground" data-testid="game-count">{visible.length} von {items.length} Einträgen</p>
         {visible.length === 0 ? <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">{items.length ? "Kein Eintrag passt zu diesen Filtern." : "Diese Sammlung enthält noch keine Einträge."}</p> :
           <VirtualCollectionList items={visible} renderItem={(game) => <SharedItem game={game} />} />}

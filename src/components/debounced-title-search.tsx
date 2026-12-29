@@ -5,9 +5,11 @@ import { Input } from "@/components/ui/input";
 export function DebouncedTitleSearch({
   value,
   onChange,
+  placeholder = "Titel suchen",
 }: {
   value: string;
   onChange: (value: string) => void;
+  placeholder?: string;
 }) {
   const [text, setText] = useState(value);
 
@@ -23,8 +25,8 @@ export function DebouncedTitleSearch({
     <div className="relative mb-4">
       <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
-        aria-label="Titel suchen"
-        placeholder="Titel suchen"
+        aria-label={placeholder}
+        placeholder={placeholder}
         value={text}
         onChange={(event) => setText(event.target.value)}
         className="pl-9"

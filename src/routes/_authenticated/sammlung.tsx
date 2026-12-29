@@ -428,7 +428,8 @@ function CollectionPage() {
         </aside>
 
         <section aria-label={definition.label} className="min-w-0">
-          <DebouncedTitleSearch value={search.q ?? ""} onChange={(value) => setFilter("q", value)} />
+          <DebouncedTitleSearch value={search.q ?? ""} onChange={(value) => setFilter("q", value)}
+            placeholder={category === "books" ? "Titel oder Autor suchen" : "Titel suchen"} />
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <p className="font-mono text-sm text-muted-foreground" data-testid="game-count">
               {visible.length} von {games.length} Einträgen
