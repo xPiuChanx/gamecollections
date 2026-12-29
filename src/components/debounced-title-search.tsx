@@ -19,19 +19,17 @@ export function DebouncedTitleSearch({
   );
 }
 
-export function DebouncedTextInput({
+function DebouncedTextInput({
   value,
   onChange,
   placeholder,
   ariaLabel,
-  id,
   className,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
   ariaLabel: string;
-  id?: string;
   className?: string;
 }) {
   const [text, setText] = useState(value);
@@ -43,6 +41,6 @@ export function DebouncedTextInput({
     return () => clearTimeout(timer);
   }, [text, value, onChange]);
 
-  return <Input id={id} aria-label={ariaLabel} placeholder={placeholder} value={text}
+  return <Input aria-label={ariaLabel} placeholder={placeholder} value={text}
     onChange={(event) => setText(event.target.value)} className={className} />;
 }

@@ -29,7 +29,7 @@ import { z } from "zod";
 
 import { GameDialog } from "@/components/game-dialog";
 import { CollectionShareDialog } from "@/components/collection-share-dialog";
-import { DebouncedTextInput, DebouncedTitleSearch } from "@/components/debounced-title-search";
+import { DebouncedTitleSearch } from "@/components/debounced-title-search";
 import { VirtualCollectionList } from "@/components/virtual-collection-list";
 import { BarcodeScanner } from "@/components/barcode-scanner";
 import type { BarcodeHit, ScannableCollection } from "@/lib/barcodes";
@@ -60,7 +60,7 @@ import { downloadGameBackup } from "@/lib/game-backup";
 import { matchingFilmYear, searchFilms } from "@/lib/collection-lookup";
 import { collectionStats } from "@/lib/collection-stats";
 import { collectionFacets } from "@/lib/collection-facets";
-import { LOAN_TYPES, loanInfo } from "@/lib/collection-loans";
+import { loanInfo } from "@/lib/collection-loans";
 import { gamesQueryOptions } from "@/lib/games-queries";
 import {
   FORMAT_LABELS,
@@ -83,8 +83,6 @@ const searchSchema = z.object({
   q: z.string().optional(),
   platform: facetSearch,
   status: facetSearch,
-  loanType: facetSearch,
-  loanPerson: z.string().optional(),
   format: facetSearch,
   service: facetSearch,
   tag: facetSearch,
@@ -92,7 +90,7 @@ const searchSchema = z.object({
   category: z.enum(["games", "consoles", "books", "films"]).optional(),
 });
 
-type FilterKey = "platform" | "status" | "format" | "service" | "tag" | "loanType";
+type FilterKey = "platform" | "status" | "format" | "service" | "tag";
 
 export const Route = createFileRoute("/_authenticated/sammlung")({
   validateSearch: searchSchema,
@@ -180,10 +178,6 @@ function CollectionPage() {
   const visible = useMemo(() => filterGames(games,
     category === "consoles" ? { ...search, format: undefined, status: undefined }
       : category === "books" ? search : { ...search, status: undefined }), [games, search, category]);
-  const loanFacets = useMemo(() => {
-    const matching = filterGames(games, { ...search, loanType: undefined, loanPerson: undefined });
-    return LOAN_TYPES.map((type) => ({ value: type, count: matching.filter((game) => loanInfo(game.tags).type === type).length }));
-  }, [games, search]);
   const { view, category: _category, ...activeFilters } = search;
   const hasFilters = Object.values(activeFilters).some(Boolean);
   const missingCovers = games.filter((g) => !g.cover_url ||
@@ -411,14 +405,6 @@ function CollectionPage() {
             onToggle={(v) => toggle("service", v)}
             onClear={() => clearFacet("service")}
           />
-          <FacetGroup title="Ausleihe" facets={loanFacets} active={search.loanType}
-            label={(value) => value === "geliehen" ? "Geliehen" : "Verliehen"}
-            onToggle={(value) => toggle("loanType", value)} onClear={() => clearFacet("loanType")} />
-          <div className="grid gap-2">
-            <label htmlFor="loan-person-filter" className="text-sm text-muted-foreground">Name</label>
-            <DebouncedTextInput id="loan-person-filter" ariaLabel="Nach Name filtern" placeholder="Name filtern"
-              value={search.loanPerson ?? ""} onChange={(value) => void navigate({ to: ".", search: (prev) => ({ ...prev, loanPerson: value || undefined }), replace: true })} />
-          </div>
           <FacetGroup
             title="Eigene Kategorien"
             facets={facets.tag}
@@ -556,10 +542,20 @@ function CollectionPage() {
 
 function CollectionOverview({ items }: { items: Game[] }) {
   const stats = useMemo(() => COLLECTIONS.map((entry) => collectionStats(items, entry.value)), [items]);
+  const loans = useMemo(() => items.reduce((counts, item) => {
+    const type = loanInfo(item.tags).type;
+    if (type === "geliehen") counts.borrowed++;
+    if (type === "verliehen") counts.lent++;
+    return counts;
+  }, { borrowed: 0, lent: 0 }), [items]);
   const icons = { games: Gamepad2, consoles: Monitor, books: BookOpen, films: Clapperboard };
   return (
     <section aria-label="Gesamte Sammlung" className="mt-6 grid gap-4">
       <p className="text-sm text-muted-foreground">{items.length} Einträge in deiner Sammlung</p>
+      <div className="flex flex-wrap gap-2 text-sm">
+        <span className="rounded-full border px-3 py-1">Ausgeliehen: {loans.borrowed}</span>
+        <span className="rounded-full border px-3 py-1">Verliehen: {loans.lent}</span>
+      </div>
       <div className="grid gap-4 md:grid-cols-2">
         {stats.map((stat) => {
           const Icon = icons[stat.category];
@@ -700,7 +696,7 @@ function ItemTitle({ game }: { game: Game }) {
   const detail = game.platform === "Unbekannt" ? "" : game.platform;
   const metadata = [detail, year].filter(Boolean).join(", ");
   return (
-    <h2 className="font-semibold leading-snug break-words">
+    <h2 className={cn("font-semibold leading-snug break-words", loanInfo(game.tags).type && "text-red-400")}>
       {game.title}{metadata && <span className="ml-1.5 text-sm font-normal text-muted-foreground">({metadata})</span>}
     </h2>
   );
@@ -724,7 +720,7 @@ function GameBadges({ game }: { game: Game }) {
         </span>
       ))}
       {loanInfo(game.tags).type && <span className="rounded-full border px-2.5 py-1">
-        {loanInfo(game.tags).type === "geliehen" ? "Geliehen" : "Verliehen"}{loanInfo(game.tags).person && ` · ${loanInfo(game.tags).person}`}
+        {loanInfo(game.tags).type === "geliehen" ? "Ausgeliehen" : "Verliehen"}{loanInfo(game.tags).person && ` · ${loanInfo(game.tags).person}`}
       </span>}
     </>
   );

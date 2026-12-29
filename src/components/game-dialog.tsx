@@ -217,17 +217,17 @@ function GameForm({
       </div>
 
       <div className="grid gap-2">
-        <Label htmlFor="game-loan-type">Ausleihe</Label>
+        <Label htmlFor="game-loan-type">Ausgeliehen / verliehen</Label>
         <Select value={loanType ?? "__none__"} onValueChange={(value) => setLoanType(value === "__none__" ? null : value as LoanType)}>
           <SelectTrigger id="game-loan-type"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="__none__">Keine Ausleihe</SelectItem>
-            {LOAN_TYPES.map((type) => <SelectItem key={type} value={type}>{type === "geliehen" ? "Geliehen" : "Verliehen"}</SelectItem>)}
+            {LOAN_TYPES.map((type) => <SelectItem key={type} value={type}>{type === "geliehen" ? "Ausgeliehen" : "Verliehen"}</SelectItem>)}
           </SelectContent>
         </Select>
       </div>
       {loanType && <div className="grid gap-2">
-        <Label htmlFor="game-loan-person">{loanType === "geliehen" ? "Geliehen von" : "Verliehen an"}</Label>
+        <Label htmlFor="game-loan-person">{loanType === "geliehen" ? "Ausgeliehen von" : "Verliehen an"}</Label>
         <Input id="game-loan-person" value={loanPerson} onChange={(event) => setLoanPerson(event.target.value)} maxLength={120} />
       </div>}
 

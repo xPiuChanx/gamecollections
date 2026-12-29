@@ -1,24 +1,23 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { BookOpen, ChevronDown, Clapperboard, Gamepad2, LockKeyhole, Monitor, RefreshCw } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { DebouncedTextInput, DebouncedTitleSearch } from "@/components/debounced-title-search";
+import { DebouncedTitleSearch } from "@/components/debounced-title-search";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { GameCover } from "@/components/game-cover";
 import { VirtualCollectionList } from "@/components/virtual-collection-list";
 import { sharedCollectionQuery } from "@/lib/collection-sharing";
 import { collectionStats } from "@/lib/collection-stats";
-import { LOAN_TYPES, loanInfo } from "@/lib/collection-loans";
+import { loanInfo } from "@/lib/collection-loans";
 import { COLLECTIONS, collectionOf, collectionStatus, collectionStatusLabel, filmYear, visibleTags } from "@/lib/collections";
 import { countFacet, filterGames, FORMAT_LABELS, type Game, type GameStatus } from "@/lib/games";
 
 const searchSchema = z.object({
   category: z.string().optional(), q: z.string().optional(), platform: z.string().optional(),
   status: z.string().optional(), format: z.string().optional(), service: z.string().optional(), tag: z.string().optional(),
-  loanType: z.string().optional(), loanPerson: z.string().optional(),
 });
 
 export const Route = createFileRoute("/freigabe/$token")({
@@ -72,17 +71,14 @@ function SharedCollectionPage() {
   }, [items, search, category]);
   if (!data.available) return <Unavailable />;
 
-  function setFilter(key: "q" | "platform" | "status" | "format" | "service" | "tag" | "loanType" | "loanPerson", value: string) {
+  function setFilter(key: "q" | "platform" | "status" | "format" | "service" | "tag", value: string) {
     void navigate({ to: ".", search: (prev) => ({ ...prev, [key]: value || undefined }), replace: true });
   }
-  const loanMatches = filterGames(items, { ...search, status: category?.value === "books" ? search.status : undefined, loanType: undefined, loanPerson: undefined });
-  const loanFacets = LOAN_TYPES.map((type) => ({ value: type, count: loanMatches.filter((game) => loanInfo(game.tags).type === type).length }));
   const facets = [
     { key: "platform" as const, label: category?.detail ?? "Plattform / Autor / Regie / Hersteller", values: countFacet(items, (item) => item.platform), text: (value: string) => value },
     { key: "status" as const, label: "Status", values: countFacet(items.filter((item) => collectionOf(item.tags) === "books"), (item) => item.status), text: (value: string) => collectionStatusLabel(value as GameStatus, "books") },
     { key: "format" as const, label: "Format", values: countFacet(items, (item) => item.format), text: (value: string) => value === "digital" ? "Digital" : category?.value === "games" ? "Retail" : "Physisch" },
     { key: "service" as const, label: "Dienst", values: countFacet(items, (item) => item.service), text: (value: string) => value },
-    { key: "loanType" as const, label: "Ausleihe", values: loanFacets, text: (value: string) => value === "geliehen" ? "Geliehen" : "Verliehen" },
     { key: "tag" as const, label: "Eigene Kategorien", values: countFacet(items, (item) => visibleTags(item.tags)), text: (value: string) => value },
   ];
   return <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
@@ -104,22 +100,15 @@ function SharedCollectionPage() {
           <ChevronDown className={`transition-transform ${filtersOpen ? "rotate-180" : ""}`} />
         </Button>
         <div className={`gap-4 lg:grid ${filtersOpen ? "grid" : "hidden"}`}>
-        {facets.filter((facet) => facet.values.length > 0 && !(category?.value === "consoles" && ["status", "format", "service"].includes(facet.key)) && !(category?.value !== "books" && facet.key === "status")).map((facet) => <Fragment key={facet.key}>
-          <div className="grid gap-2">
-            <label id={`label-${facet.key}`} className="text-sm text-muted-foreground">{facet.label}</label>
-            <Select value={search[facet.key] || "__all__"} onValueChange={(value) => setFilter(facet.key, value === "__all__" ? "" : value)}>
-              <SelectTrigger aria-labelledby={`label-${facet.key}`}><SelectValue placeholder="Alle" /></SelectTrigger>
-              <SelectContent><SelectItem value="__all__">Alle</SelectItem>
-                {facet.values.map((entry) => <SelectItem key={entry.value} value={entry.value}>{facet.text(entry.value)} ({entry.count})</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          {facet.key === "loanType" && <div className="grid gap-2">
-            <label htmlFor="shared-loan-person-filter" className="text-sm text-muted-foreground">Name</label>
-            <DebouncedTextInput id="shared-loan-person-filter" ariaLabel="Nach Name filtern" placeholder="Name filtern" value={search.loanPerson ?? ""}
-              onChange={(value) => setFilter("loanPerson", value)} />
-          </div>}
-        </Fragment>)}
+        {facets.filter((facet) => facet.values.length > 0 && !(category?.value === "consoles" && ["status", "format", "service"].includes(facet.key)) && !(category?.value !== "books" && facet.key === "status")).map((facet) => <div key={facet.key} className="grid gap-2">
+          <label id={`label-${facet.key}`} className="text-sm text-muted-foreground">{facet.label}</label>
+          <Select value={search[facet.key] || "__all__"} onValueChange={(value) => setFilter(facet.key, value === "__all__" ? "" : value)}>
+            <SelectTrigger aria-labelledby={`label-${facet.key}`}><SelectValue placeholder="Alle" /></SelectTrigger>
+            <SelectContent><SelectItem value="__all__">Alle</SelectItem>
+              {facet.values.map((entry) => <SelectItem key={entry.value} value={entry.value}>{facet.text(entry.value)} ({entry.count})</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>)}
         <Button variant="outline" onClick={() => void navigate({ to: ".", search: category ? { category: category.value } : {}, replace: true })}>Alle Filter zurücksetzen</Button>
         </div>
       </aside>
@@ -136,9 +125,19 @@ function SharedCollectionPage() {
 
 function SharedCollectionOverview({ items, onOpen }: { items: Game[]; onOpen: (category: string) => void }) {
   const stats = useMemo(() => COLLECTIONS.map((entry) => collectionStats(items, entry.value)), [items]);
+  const loans = useMemo(() => items.reduce((counts, item) => {
+    const type = loanInfo(item.tags).type;
+    if (type === "geliehen") counts.borrowed++;
+    if (type === "verliehen") counts.lent++;
+    return counts;
+  }, { borrowed: 0, lent: 0 }), [items]);
   const icons = { games: Gamepad2, consoles: Monitor, books: BookOpen, films: Clapperboard };
   return <section aria-label="Sammlungen" className="mt-6 grid gap-4">
     <p className="text-sm text-muted-foreground">{items.length} Einträge in der Sammlung</p>
+    <div className="flex flex-wrap gap-2 text-sm">
+      <span className="rounded-full border px-3 py-1">Ausgeliehen: {loans.borrowed}</span>
+      <span className="rounded-full border px-3 py-1">Verliehen: {loans.lent}</span>
+    </div>
     <div className="grid gap-4 md:grid-cols-2">
       {stats.map((stat) => {
         const Icon = icons[stat.category];
@@ -164,14 +163,14 @@ function SharedItem({ game }: { game: Game }) {
   return <>
     {game.cover_url ? <GameCover url={game.cover_url} title={game.title} className="h-16 w-12 rounded" /> : <div aria-hidden="true" className="flex h-16 w-12 items-center justify-center rounded bg-muted text-muted-foreground">{game.title.charAt(0).toUpperCase()}</div>}
     <div className="grid min-w-0 gap-1.5">
-      <h2 className="break-words font-semibold">{game.title}</h2>
+      <h2 className={`break-words font-semibold ${loanInfo(game.tags).type ? "text-red-400" : ""}`}>{game.title}</h2>
       <p className="text-sm text-muted-foreground">{[game.platform === "Unbekannt" ? "" : game.platform, year].filter(Boolean).join(" · ")}</p>
       <div className="flex flex-wrap gap-1.5 text-xs text-muted-foreground">
         {category === "books" && <span className="rounded-full border px-2 py-1">{collectionStatusLabel(game.status, category)}</span>}
         {category !== "consoles" && <span className="rounded-full border px-2 py-1">{game.format === "retail" && category !== "games" ? "Physisch" : FORMAT_LABELS[game.format]}{game.format === "digital" && game.service ? ` · ${game.service}` : ""}</span>}
         {visibleTags(game.tags).map((tag) => <span key={tag} className="rounded-full border px-2 py-1">{tag}</span>)}
         {loanInfo(game.tags).type && <span className="rounded-full border px-2 py-1">
-          {loanInfo(game.tags).type === "geliehen" ? "Geliehen" : "Verliehen"}{loanInfo(game.tags).person && ` · ${loanInfo(game.tags).person}`}
+          {loanInfo(game.tags).type === "geliehen" ? "Ausgeliehen" : "Verliehen"}{loanInfo(game.tags).person && ` · ${loanInfo(game.tags).person}`}
         </span>}
       </div>
     </div>
