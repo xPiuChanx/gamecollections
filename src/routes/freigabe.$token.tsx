@@ -60,7 +60,7 @@ function SharedCollectionPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [sortMode, setSortMode] = useState<CollectionSort>("added-newest");
+  const [sortMode, setSortMode] = useState<CollectionSort>("title-asc");
   const category = COLLECTIONS.find((entry) => entry.value === search.category);
   const items = useMemo(() => data.items
     .filter((game) => !category || collectionOf(game.tags) === category.value), [data.items, category]);

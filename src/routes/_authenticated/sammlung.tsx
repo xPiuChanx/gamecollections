@@ -161,7 +161,7 @@ function CollectionPage() {
   const [readoOpen, setReadoOpen] = useState(false);
   const [editing, setEditing] = useState<Game | null>(null);
   const dialogCategory = editing ? collectionOf(editing.tags) : category;
-  const [sortMode, setSortMode] = useState<CollectionSort>("added-newest");
+  const [sortMode, setSortMode] = useState<CollectionSort>("title-asc");
   const [scanned, setScanned] = useState<BarcodeHit | null>(null);
   const [deleting, setDeleting] = useState<Game | null>(null);
   const [failedBookCovers, setFailedBookCovers] = useState<Record<string, string>>({});
