@@ -12,12 +12,12 @@ import { VirtualCollectionList } from "@/components/virtual-collection-list";
 import { sharedCollectionQuery } from "@/lib/collection-sharing";
 import { collectionStats } from "@/lib/collection-stats";
 import { loanInfo, type LoanType } from "@/lib/collection-loans";
-import { COLLECTIONS, collectionOf, collectionStatus, collectionStatusLabel, filmYear, visibleTags } from "@/lib/collections";
-import { countFacet, filterGames, FORMAT_LABELS, type Game, type GameStatus } from "@/lib/games";
+import { COLLECTIONS, collectionOf, filmYear, visibleTags } from "@/lib/collections";
+import { countFacet, filterGames, FORMAT_LABELS, type Game } from "@/lib/games";
 
 const searchSchema = z.object({
   category: z.string().optional(), q: z.string().optional(), platform: z.string().optional(),
-  status: z.string().optional(), format: z.string().optional(), service: z.string().optional(), tag: z.string().optional(),
+  format: z.string().optional(), service: z.string().optional(), tag: z.string().optional(),
 });
 
 export const Route = createFileRoute("/freigabe/$token")({
@@ -62,21 +62,15 @@ function SharedCollectionPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const category = COLLECTIONS.find((entry) => entry.value === search.category);
   const items = useMemo(() => data.items
-    .filter((game) => !category || collectionOf(game.tags) === category.value)
-    .map((game) => ({ ...game, status: collectionStatus(game.status, collectionOf(game.tags)) })), [data.items, category]);
-  const visible = useMemo(() => {
-    if (category?.value !== "books") return filterGames(items, { ...search, status: undefined });
-    const filtered = filterGames(items, { ...search, status: undefined });
-    return search.status ? filtered.filter((game) => game.status === search.status) : filtered;
-  }, [items, search, category]);
+    .filter((game) => !category || collectionOf(game.tags) === category.value), [data.items, category]);
+  const visible = useMemo(() => filterGames(items, search), [items, search]);
   if (!data.available) return <Unavailable />;
 
-  function setFilter(key: "q" | "platform" | "status" | "format" | "service" | "tag", value: string) {
+  function setFilter(key: "q" | "platform" | "format" | "service" | "tag", value: string) {
     void navigate({ to: ".", search: (prev) => ({ ...prev, [key]: value || undefined }), replace: true });
   }
   const facets = [
     { key: "platform" as const, label: category?.detail ?? "Plattform / Autor / Regie / Hersteller", values: countFacet(items, (item) => item.platform), text: (value: string) => value },
-    { key: "status" as const, label: "Status", values: countFacet(items.filter((item) => collectionOf(item.tags) === "books"), (item) => item.status), text: (value: string) => collectionStatusLabel(value as GameStatus, "books") },
     { key: "format" as const, label: "Format", values: countFacet(items, (item) => item.format), text: (value: string) => value === "digital" ? "Digital" : category?.value === "games" ? "Retail" : "Physisch" },
     { key: "service" as const, label: "Dienst", values: countFacet(items, (item) => item.service), text: (value: string) => value },
     { key: "tag" as const, label: "Eigene Kategorien", values: countFacet(items, (item) => visibleTags(item.tags)), text: (value: string) => value },
@@ -100,7 +94,7 @@ function SharedCollectionPage() {
           <ChevronDown className={`transition-transform ${filtersOpen ? "rotate-180" : ""}`} />
         </Button>
         <div className={`gap-4 lg:grid ${filtersOpen ? "grid" : "hidden"}`}>
-        {facets.filter((facet) => facet.values.length > 0 && !(category?.value === "consoles" && ["status", "format", "service"].includes(facet.key)) && !(category?.value !== "books" && facet.key === "status")).map((facet) => <div key={facet.key} className="grid gap-2">
+        {facets.filter((facet) => facet.values.length > 0 && !(category?.value === "consoles" && ["format", "service"].includes(facet.key))).map((facet) => <div key={facet.key} className="grid gap-2">
           <label id={`label-${facet.key}`} className="text-sm text-muted-foreground">{facet.label}</label>
           <Select value={search[facet.key] || "__all__"} onValueChange={(value) => setFilter(facet.key, value === "__all__" ? "" : value)}>
             <SelectTrigger aria-labelledby={`label-${facet.key}`}><SelectValue placeholder="Alle" /></SelectTrigger>
@@ -182,7 +176,6 @@ function SharedItem({ game }: { game: Game }) {
       <h2 className={`break-words font-semibold ${loanInfo(game.tags).type ? "text-red-400" : ""}`}>{game.title}</h2>
       <p className="text-sm text-muted-foreground">{[game.platform === "Unbekannt" ? "" : game.platform, year].filter(Boolean).join(" · ")}</p>
       <div className="flex flex-wrap gap-1.5 text-xs text-muted-foreground">
-        {category === "books" && <span className="rounded-full border px-2 py-1">{collectionStatusLabel(game.status, category)}</span>}
         {category !== "consoles" && <span className="rounded-full border px-2 py-1">{game.format === "retail" && category !== "games" ? "Physisch" : FORMAT_LABELS[game.format]}{game.format === "digital" && game.service ? ` · ${game.service}` : ""}</span>}
         {visibleTags(game.tags).map((tag) => <span key={tag} className="rounded-full border px-2 py-1">{tag}</span>)}
         {loanInfo(game.tags).type && <span className="rounded-full border px-2 py-1">

@@ -10,7 +10,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  COLLECTIONS, bookEans, bookIsbns, collectionStatus, collectionStatuses, collectionStatusLabel, filmYear, visibleTags, withCollection, withFilmYear, withBookIsbns, withBookEans,
+  COLLECTIONS, bookEans, bookIsbns, filmYear, visibleTags, withCollection, withFilmYear, withBookIsbns, withBookEans,
   type CollectionType,
 } from "@/lib/collections";
 import {
@@ -46,7 +46,7 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange, scanned }: P
   const definition = COLLECTIONS.find((entry) => entry.value === collection)!;
   const [title, setTitle] = useState(item?.title ?? scanned?.title ?? "");
   const [detail, setDetail] = useState(item?.platform ?? scanned?.detail ?? "");
-  const [status, setStatus] = useState<GameStatus>(collectionStatus(item?.status ?? "backlog", collection));
+  const status: GameStatus = item?.status ?? (collection === "consoles" && !item ? "finished" : "backlog");
   const [loanType, setLoanType] = useState<LoanType | null>(loanInfo(item?.tags ?? []).type);
   const [loanPerson, setLoanPerson] = useState(loanInfo(item?.tags ?? []).person);
   const [format, setFormat] = useState<GameFormat>(item?.format ?? "retail");
@@ -172,7 +172,7 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange, scanned }: P
     if (!title.trim()) return;
     const input = withCollection({
       title: title.trim(), platform: detail.trim() || "Unbekannt",
-      status: collection === "films" ? item?.status ?? status : collection === "consoles" && !item ? "finished" : status,
+      status,
       format: collection === "consoles" ? "retail" : format,
       service: collection !== "consoles" && format === "digital" ? service.trim() || null : null,
       tags: parseTags(tags), cover_url: cover.trim() || null,
@@ -224,15 +224,6 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange, scanned }: P
         <Label htmlFor="film-year">Erscheinungsjahr</Label>
         <Input id="film-year" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={year}
           placeholder="Wird automatisch gesucht" onChange={(event) => { yearEdited.current = true; setYear(event.target.value); }} />
-      </div>}
-      {collection !== "consoles" && collection !== "films" && <div className="grid gap-2">
-        <Label htmlFor="item-status">Status</Label>
-        <Select value={status} onValueChange={(v) => setStatus(v as GameStatus)}>
-          <SelectTrigger id="item-status"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {collectionStatuses(collection).map((s) => <SelectItem key={s.value} value={s.value}>{collectionStatusLabel(s.value, collection)}</SelectItem>)}
-          </SelectContent>
-        </Select>
       </div>}
       {collection !== "consoles" && <div className="grid gap-2">
         <Label htmlFor="item-format">Format</Label>

@@ -53,7 +53,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { supabase } from "@/integrations/supabase/client";
 import { addImportCovers } from "@/lib/import-covers";
 import {
-  COLLECTIONS, collectionOf, collectionStatus, collectionStatusLabel, filmYear, visibleTags, withFilmYear,
+  COLLECTIONS, collectionOf, filmYear, visibleTags, withFilmYear,
   type CollectionType,
 } from "@/lib/collections";
 import { downloadGameBackup } from "@/lib/game-backup";
@@ -66,7 +66,6 @@ import {
   FORMAT_LABELS,
   PLATFORM_SUGGESTIONS,
   SERVICE_SUGGESTIONS,
-  STATUSES,
   filterGames,
   filterValues,
   normalizeGameInput,
@@ -74,7 +73,6 @@ import {
   type Facet,
   type Game,
   type GameInput,
-  type GameStatus,
 } from "@/lib/games";
 import { cn } from "@/lib/utils";
 
@@ -82,7 +80,6 @@ const facetSearch = z.union([z.string(), z.array(z.string())]).optional();
 const searchSchema = z.object({
   q: z.string().optional(),
   platform: facetSearch,
-  status: facetSearch,
   format: facetSearch,
   service: facetSearch,
   tag: facetSearch,
@@ -90,7 +87,7 @@ const searchSchema = z.object({
   category: z.enum(["games", "consoles", "books", "films"]).optional(),
 });
 
-type FilterKey = "platform" | "status" | "format" | "service" | "tag";
+type FilterKey = "platform" | "format" | "service" | "tag";
 
 export const Route = createFileRoute("/_authenticated/sammlung")({
   validateSearch: searchSchema,
@@ -140,13 +137,6 @@ function CollectionError({ error, reset }: ErrorComponentProps) {
   );
 }
 
-const STATUS_TONE: Record<GameStatus, string> = {
-  backlog: "bg-chart-1/15 text-chart-1",
-  playing: "bg-chart-4/15 text-chart-4",
-  finished: "bg-chart-2/15 text-chart-2",
-  dropped: "bg-chart-5/15 text-chart-5",
-};
-
 function unique(values: string[]): string[] {
   return [...new Set(values)];
 }
@@ -157,9 +147,7 @@ function CollectionPage() {
   const overview = !search.category;
   const category: CollectionType = search.category ?? "games";
   const definition = COLLECTIONS.find((entry) => entry.value === category)!;
-  const games = useMemo(() => allGames
-    .filter((game) => collectionOf(game.tags) === category)
-    .map((game) => ({ ...game, status: collectionStatus(game.status, category) })), [allGames, category]);
+  const games = useMemo(() => allGames.filter((game) => collectionOf(game.tags) === category), [allGames, category]);
   const navigate = Route.useNavigate();
   const goTo = useNavigate();
   const queryClient = useQueryClient();
@@ -176,8 +164,7 @@ function CollectionPage() {
   const facets = useMemo(() => collectionFacets(games, search, category), [games, search, category]);
 
   const visible = useMemo(() => filterGames(games,
-    category === "consoles" ? { ...search, format: undefined, status: undefined }
-      : category === "books" ? search : { ...search, status: undefined }), [games, search, category]);
+    category === "consoles" ? { ...search, format: undefined } : search), [games, search, category]);
   const { view, category: _category, ...activeFilters } = search;
   const hasFilters = Object.values(activeFilters).some(Boolean);
   const missingCovers = games.filter((g) => !g.cover_url ||
@@ -375,14 +362,6 @@ function CollectionPage() {
               Alle Filter zurücksetzen
             </Button>
           </div>
-          {category === "books" && <FacetGroup
-            title="Status"
-            facets={facets.status}
-            active={search.status}
-            label={(value) => collectionStatusLabel(value as GameStatus, category)}
-            onToggle={(v) => toggle("status", v)}
-            onClear={() => clearFacet("status")}
-          />}
           <FacetGroup
             title={definition.detail}
             facets={facets.platform}
@@ -592,22 +571,6 @@ function CollectionOverview({ items }: { items: Game[] }) {
                 <span className="text-sm text-muted-foreground">{stat.ownershipLabel}</span>
                 <span className="text-2xl font-bold text-primary">{stat.total}</span>
               </Link>
-              {stat.category === "books" && stat.statuses.length > 0 && <ul className="grid gap-1">
-                {stat.played !== null && <li>
-                  <Link to="/sammlung" search={{ category: stat.category, status: ["playing", "finished", "dropped"] }}
-                    className="flex justify-between gap-3 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
-                    <span className="text-muted-foreground">Gespielt (begonnen)</span>
-                    <span className="font-medium tabular-nums">{stat.played}</span>
-                  </Link>
-                </li>}
-                {stat.statuses.map((status) => <li key={status.value}>
-                  <Link to="/sammlung" search={{ category: stat.category, status: status.value }}
-                    className="flex justify-between gap-3 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
-                    <span className="text-muted-foreground">{status.label}</span>
-                    <span className="font-medium tabular-nums">{status.count}</span>
-                  </Link>
-                </li>)}
-              </ul>}
               {stat.makers !== null && <Link to="/sammlung"
                 search={{ category: stat.category, platform: stat.makerNames.length ? stat.makerNames : undefined }}
                 className="flex justify-between gap-3 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
@@ -726,9 +689,6 @@ function GameBadges({ game }: { game: Game }) {
   const category = collectionOf(game.tags);
   return (
     <>
-      {category === "books" && <span className={cn("rounded-full px-2.5 py-1", STATUS_TONE[game.status])}>
-        {collectionStatusLabel(game.status, category)}
-      </span>}
       {category !== "consoles" && <span className={cn("rounded-full px-2.5 py-1",
         game.format === "digital" ? "bg-sky-500/15 text-sky-300" : "bg-secondary text-secondary-foreground")}>
         {category !== "games" && game.format === "retail" ? "Physisch" : FORMAT_LABELS[game.format]}
