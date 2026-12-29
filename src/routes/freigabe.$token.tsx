@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
-import { LockKeyhole, RefreshCw } from "lucide-react";
+import { BookOpen, Clapperboard, Gamepad2, LockKeyhole, Monitor, RefreshCw } from "lucide-react";
 import { useMemo } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { GameCover } from "@/components/game-cover";
 import { VirtualCollectionList } from "@/components/virtual-collection-list";
 import { sharedCollectionQuery } from "@/lib/collection-sharing";
+import { collectionStats } from "@/lib/collection-stats";
 import { COLLECTIONS, collectionOf, collectionStatus, collectionStatusLabel, filmYear, visibleTags } from "@/lib/collections";
 import { countFacet, filterGames, FORMAT_LABELS, type Game, type GameStatus } from "@/lib/games";
 
@@ -88,7 +89,7 @@ function SharedCollectionPage() {
       {COLLECTIONS.map((entry) => <Button key={entry.value} variant={category?.value === entry.value ? "default" : "outline"}
         onClick={() => void navigate({ to: ".", search: { category: entry.value } })}>{entry.label}</Button>)}
     </nav>
-    <div className="mt-6 grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
+    {!category ? <SharedCollectionOverview items={items} onOpen={(value) => void navigate({ to: ".", search: { category: value } })} /> : <div className="mt-6 grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
       <aside aria-label="Filter" className="grid content-start gap-4">
         <Input aria-label="Titel suchen" placeholder="Titel suchen" value={search.q ?? ""} onChange={(event) => setFilter("q", event.target.value)} />
         {facets.filter((facet) => facet.values.length > 0 && !(category?.value === "consoles" && ["status", "format", "service"].includes(facet.key)) && !(category?.value === "games" && facet.key === "status")).map((facet) => <div key={facet.key} className="grid gap-2">
@@ -107,8 +108,32 @@ function SharedCollectionPage() {
         {visible.length === 0 ? <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">{items.length ? "Kein Eintrag passt zu diesen Filtern." : "Diese Sammlung enthält noch keine Einträge."}</p> :
           <VirtualCollectionList items={visible} renderItem={(game) => <SharedItem game={game} />} />}
       </section>
-    </div>
+    </div>}
   </main>;
+}
+
+function SharedCollectionOverview({ items, onOpen }: { items: Game[]; onOpen: (category: string) => void }) {
+  const stats = useMemo(() => COLLECTIONS.map((entry) => collectionStats(items, entry.value)), [items]);
+  const icons = { games: Gamepad2, consoles: Monitor, books: BookOpen, films: Clapperboard };
+  return <section aria-label="Sammlungen" className="mt-6 grid gap-4">
+    <p className="text-sm text-muted-foreground">{items.length} Einträge in der Sammlung</p>
+    <div className="grid gap-4 md:grid-cols-2">
+      {stats.map((stat) => {
+        const Icon = icons[stat.category];
+        return <article key={stat.category} className="grid content-start gap-4 rounded-xl border bg-card p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-xl font-semibold"><Icon className="size-5 text-primary" />{stat.label}</h2>
+            <Button variant="outline" size="sm" onClick={() => onOpen(stat.category)}>Öffnen</Button>
+          </div>
+          <button type="button" onClick={() => onOpen(stat.category)}
+            className="flex items-baseline justify-between gap-3 rounded-lg bg-muted/50 px-3 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+            <span className="text-sm text-muted-foreground">{stat.ownershipLabel}</span>
+            <span className="text-2xl font-bold text-primary">{stat.total}</span>
+          </button>
+        </article>;
+      })}
+    </div>
+  </section>;
 }
 
 function SharedItem({ game }: { game: Game }) {
