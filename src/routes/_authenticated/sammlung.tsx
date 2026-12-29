@@ -50,6 +50,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { addImportCovers } from "@/lib/import-covers";
 import {
@@ -64,6 +65,7 @@ import { loanInfo, type LoanType } from "@/lib/collection-loans";
 import { gamesQueryOptions } from "@/lib/games-queries";
 import {
   FORMAT_LABELS,
+  sortGames,
   PLATFORM_SUGGESTIONS,
   SERVICE_SUGGESTIONS,
   filterGames,
@@ -73,6 +75,7 @@ import {
   type Facet,
   type Game,
   type GameInput,
+  type CollectionSort,
 } from "@/lib/games";
 import { cn } from "@/lib/utils";
 
@@ -158,6 +161,7 @@ function CollectionPage() {
   const [readoOpen, setReadoOpen] = useState(false);
   const [editing, setEditing] = useState<Game | null>(null);
   const dialogCategory = editing ? collectionOf(editing.tags) : category;
+  const [sortMode, setSortMode] = useState<CollectionSort>("added-newest");
   const [scanned, setScanned] = useState<BarcodeHit | null>(null);
   const [deleting, setDeleting] = useState<Game | null>(null);
   const [failedBookCovers, setFailedBookCovers] = useState<Record<string, string>>({});
@@ -165,8 +169,8 @@ function CollectionPage() {
 
   const facets = useMemo(() => collectionFacets(games, search, category), [games, search, category]);
 
-  const visible = useMemo(() => filterGames(games,
-    category === "consoles" ? { ...search, format: undefined } : search), [games, search, category]);
+  const visible = useMemo(() => sortGames(filterGames(games,
+    category === "consoles" ? { ...search, format: undefined } : search), sortMode), [games, search, category, sortMode]);
   const { view, category: _category, ...activeFilters } = search;
   const hasFilters = Object.values(activeFilters).some(Boolean);
   const missingCovers = games.filter((g) => !g.cover_url ||
@@ -470,6 +474,15 @@ function CollectionPage() {
               {visible.length} von {games.length} Einträgen
             </p>
             <div className="flex flex-wrap items-center gap-2">
+              <Select value={sortMode} onValueChange={(value) => setSortMode(value as CollectionSort)}>
+                <SelectTrigger aria-label="Sortierung" className="w-52"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="title-asc">Titel A–Z</SelectItem>
+                  <SelectItem value="title-desc">Titel Z–A</SelectItem>
+                  <SelectItem value="added-newest">Hinzugefügt: neu–alt</SelectItem>
+                  <SelectItem value="added-oldest">Hinzugefügt: alt–neu</SelectItem>
+                </SelectContent>
+              </Select>
               {missingCovers.length > 0 && (
                 <Button
                   variant="outline"

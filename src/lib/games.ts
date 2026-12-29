@@ -73,6 +73,19 @@ export interface Game extends GameInput {
   created_at: string;
 }
 
+export const COLLECTION_SORTS = ["title-asc", "title-desc", "added-newest", "added-oldest"] as const;
+export type CollectionSort = (typeof COLLECTION_SORTS)[number];
+
+export function sortGames(games: Game[], sort: CollectionSort): Game[] {
+  const titleOrder = (a: Game, b: Game) => a.title.localeCompare(b.title, "de", { sensitivity: "base" }) || a.id.localeCompare(b.id);
+  return [...games].sort((a, b) => {
+    if (sort === "title-asc") return titleOrder(a, b);
+    if (sort === "title-desc") return titleOrder(b, a);
+    const timeOrder = Date.parse(a.created_at) - Date.parse(b.created_at);
+    return (sort === "added-newest" ? -timeOrder : timeOrder) || titleOrder(a, b);
+  });
+}
+
 export interface GameFilters {
   q?: string | undefined;
   platform?: string | string[] | undefined;

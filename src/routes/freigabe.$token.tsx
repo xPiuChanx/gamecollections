@@ -13,7 +13,7 @@ import { sharedCollectionQuery } from "@/lib/collection-sharing";
 import { collectionStats } from "@/lib/collection-stats";
 import { loanInfo, type LoanType } from "@/lib/collection-loans";
 import { COLLECTIONS, collectionOf, filmYear, visibleTags } from "@/lib/collections";
-import { countFacet, filterGames, FORMAT_LABELS, type Game } from "@/lib/games";
+import { countFacet, filterGames, FORMAT_LABELS, sortGames, type CollectionSort, type Game } from "@/lib/games";
 
 const searchSchema = z.object({
   category: z.string().optional(), q: z.string().optional(), platform: z.string().optional(),
@@ -60,10 +60,11 @@ function SharedCollectionPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [sortMode, setSortMode] = useState<CollectionSort>("added-newest");
   const category = COLLECTIONS.find((entry) => entry.value === search.category);
   const items = useMemo(() => data.items
     .filter((game) => !category || collectionOf(game.tags) === category.value), [data.items, category]);
-  const visible = useMemo(() => filterGames(items, search), [items, search]);
+  const visible = useMemo(() => sortGames(filterGames(items, search), sortMode), [items, search, sortMode]);
   if (!data.available) return <Unavailable />;
 
   function setFilter(key: "q" | "platform" | "format" | "service" | "tag", value: string) {
@@ -109,7 +110,18 @@ function SharedCollectionPage() {
       <section aria-label={category?.label ?? "Gesamte Sammlung"} className="min-w-0">
         <DebouncedTitleSearch value={search.q ?? ""} onChange={(value) => setFilter("q", value)}
           placeholder={category?.value === "books" ? "Titel oder Autor suchen" : "Titel suchen"} />
-        <p className="mb-4 font-mono text-sm text-muted-foreground" data-testid="game-count">{visible.length} von {items.length} Einträgen</p>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="font-mono text-sm text-muted-foreground" data-testid="game-count">{visible.length} von {items.length} Einträgen</p>
+          <Select value={sortMode} onValueChange={(value) => setSortMode(value as CollectionSort)}>
+            <SelectTrigger aria-label="Sortierung" className="w-52"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="title-asc">Titel A–Z</SelectItem>
+              <SelectItem value="title-desc">Titel Z–A</SelectItem>
+              <SelectItem value="added-newest">Hinzugefügt: neu–alt</SelectItem>
+              <SelectItem value="added-oldest">Hinzugefügt: alt–neu</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         {visible.length === 0 ? <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">{items.length ? "Kein Eintrag passt zu diesen Filtern." : "Diese Sammlung enthält noch keine Einträge."}</p> :
           <VirtualCollectionList items={visible} renderItem={(game) => <SharedItem game={game} />} />}
       </section>
