@@ -238,16 +238,29 @@ function CollectionPage() {
     mutationFn: async () => {
       const ids = games.map((game) => game.id);
       if (ids.length === 0) return 0;
-      const { error } = await supabase.from("games").delete().in("id", ids);
-      if (error) throw error;
-      return ids.length;
+      let deleted = 0;
+      for (let index = 0; index < ids.length; index += 50) {
+        const batch = ids.slice(index, index + 50);
+        const { data, error } = await supabase.from("games").delete().in("id", batch).select("id");
+        if (error) throw error;
+        deleted += data?.length ?? 0;
+        if ((data?.length ?? 0) !== batch.length) {
+          throw new Error(`Es wurden ${deleted} von ${ids.length} Einträgen gelöscht. Bitte erneut versuchen.`);
+        }
+      }
+      return deleted;
     },
-    onSuccess: async (count) => {
-      await queryClient.invalidateQueries({ queryKey: gamesQueryOptions.queryKey });
+    onSuccess: (count) => {
       setDeleteAllOpen(false);
       toast.success(`${count} Einträge gelöscht`);
     },
-    onError: () => toast.error(`Die ${definition.label} konnten nicht gelöscht werden.`),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: gamesQueryOptions.queryKey });
+    },
+    onError: (error) => {
+      console.error(`Alle ${definition.label} konnten nicht gelöscht werden`, error);
+      toast.error(error.message || `Die ${definition.label} konnten nicht gelöscht werden.`);
+    },
   });
 
   const fillCovers = useMutation({
