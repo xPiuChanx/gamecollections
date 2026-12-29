@@ -29,7 +29,7 @@ import { z } from "zod";
 
 import { GameDialog } from "@/components/game-dialog";
 import { CollectionShareDialog } from "@/components/collection-share-dialog";
-import { DebouncedTitleSearch } from "@/components/debounced-title-search";
+import { DebouncedTextInput, DebouncedTitleSearch } from "@/components/debounced-title-search";
 import { VirtualCollectionList } from "@/components/virtual-collection-list";
 import { BarcodeScanner } from "@/components/barcode-scanner";
 import type { BarcodeHit, ScannableCollection } from "@/lib/barcodes";
@@ -60,6 +60,7 @@ import { downloadGameBackup } from "@/lib/game-backup";
 import { matchingFilmYear, searchFilms } from "@/lib/collection-lookup";
 import { collectionStats } from "@/lib/collection-stats";
 import { collectionFacets } from "@/lib/collection-facets";
+import { LOAN_TYPES, loanInfo } from "@/lib/collection-loans";
 import { gamesQueryOptions } from "@/lib/games-queries";
 import {
   FORMAT_LABELS,
@@ -82,6 +83,8 @@ const searchSchema = z.object({
   q: z.string().optional(),
   platform: facetSearch,
   status: facetSearch,
+  loanType: facetSearch,
+  loanPerson: z.string().optional(),
   format: facetSearch,
   service: facetSearch,
   tag: facetSearch,
@@ -89,7 +92,7 @@ const searchSchema = z.object({
   category: z.enum(["games", "consoles", "books", "films"]).optional(),
 });
 
-type FilterKey = "platform" | "status" | "format" | "service" | "tag";
+type FilterKey = "platform" | "status" | "format" | "service" | "tag" | "loanType";
 
 export const Route = createFileRoute("/_authenticated/sammlung")({
   validateSearch: searchSchema,
@@ -176,7 +179,11 @@ function CollectionPage() {
 
   const visible = useMemo(() => filterGames(games,
     category === "consoles" ? { ...search, format: undefined, status: undefined }
-      : category === "games" ? { ...search, status: undefined } : search), [games, search, category]);
+      : category === "books" ? search : { ...search, status: undefined }), [games, search, category]);
+  const loanFacets = useMemo(() => {
+    const matching = filterGames(games, { ...search, loanType: undefined, loanPerson: undefined });
+    return LOAN_TYPES.map((type) => ({ value: type, count: matching.filter((game) => loanInfo(game.tags).type === type).length }));
+  }, [games, search]);
   const { view, category: _category, ...activeFilters } = search;
   const hasFilters = Object.values(activeFilters).some(Boolean);
   const missingCovers = games.filter((g) => !g.cover_url ||
@@ -374,7 +381,7 @@ function CollectionPage() {
               Alle Filter zurücksetzen
             </Button>
           </div>
-          {(category === "books" || category === "films") && <FacetGroup
+          {category === "books" && <FacetGroup
             title="Status"
             facets={facets.status}
             active={search.status}
@@ -404,6 +411,14 @@ function CollectionPage() {
             onToggle={(v) => toggle("service", v)}
             onClear={() => clearFacet("service")}
           />
+          <FacetGroup title="Ausleihe" facets={loanFacets} active={search.loanType}
+            label={(value) => value === "geliehen" ? "Geliehen" : "Verliehen"}
+            onToggle={(value) => toggle("loanType", value)} onClear={() => clearFacet("loanType")} />
+          <div className="grid gap-2">
+            <label htmlFor="loan-person-filter" className="text-sm text-muted-foreground">Name</label>
+            <DebouncedTextInput id="loan-person-filter" ariaLabel="Nach Name filtern" placeholder="Name filtern"
+              value={search.loanPerson ?? ""} onChange={(value) => void navigate({ to: ".", search: (prev) => ({ ...prev, loanPerson: value || undefined }), replace: true })} />
+          </div>
           <FacetGroup
             title="Eigene Kategorien"
             facets={facets.tag}
@@ -561,7 +576,7 @@ function CollectionOverview({ items }: { items: Game[] }) {
                 <span className="text-sm text-muted-foreground">{stat.ownershipLabel}</span>
                 <span className="text-2xl font-bold text-primary">{stat.total}</span>
               </Link>
-              {stat.category !== "games" && stat.statuses.length > 0 && <ul className="grid gap-1">
+              {stat.category === "books" && stat.statuses.length > 0 && <ul className="grid gap-1">
                 {stat.played !== null && <li>
                   <Link to="/sammlung" search={{ category: stat.category, status: ["playing", "finished", "dropped"] }}
                     className="flex justify-between gap-3 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
@@ -695,7 +710,7 @@ function GameBadges({ game }: { game: Game }) {
   const category = collectionOf(game.tags);
   return (
     <>
-      {category !== "consoles" && category !== "games" && <span className={cn("rounded-full px-2.5 py-1", STATUS_TONE[game.status])}>
+      {category === "books" && <span className={cn("rounded-full px-2.5 py-1", STATUS_TONE[game.status])}>
         {collectionStatusLabel(game.status, category)}
       </span>}
       {category !== "consoles" && <span className={cn("rounded-full px-2.5 py-1",
@@ -708,6 +723,9 @@ function GameBadges({ game }: { game: Game }) {
           {tag}
         </span>
       ))}
+      {loanInfo(game.tags).type && <span className="rounded-full border px-2.5 py-1">
+        {loanInfo(game.tags).type === "geliehen" ? "Geliehen" : "Verliehen"}{loanInfo(game.tags).person && ` · ${loanInfo(game.tags).person}`}
+      </span>}
     </>
   );
 }

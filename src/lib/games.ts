@@ -1,3 +1,5 @@
+import { loanInfo } from "./collection-loans";
+
 export const STATUSES = [
   { value: "backlog", label: "Ungespielt" },
   { value: "playing", label: "Läuft gerade" },
@@ -80,6 +82,8 @@ export interface GameFilters {
   format?: string | string[] | undefined;
   service?: string | string[] | undefined;
   tag?: string | string[] | undefined;
+  loanType?: string | string[] | undefined;
+  loanPerson?: string | undefined;
 }
 
 export function filterValues(value: string | string[] | undefined): string[] {
@@ -129,6 +133,8 @@ export function filterGames(games: Game[], filters: GameFilters): Game[] {
   const format = filterValues(filters.format);
   const service = filterValues(filters.service);
   const tag = filterValues(filters.tag);
+  const loanType = filterValues(filters.loanType);
+  const loanPerson = filters.loanPerson?.trim().toLocaleLowerCase("de");
   return games.filter((game) => {
     if (q) {
       const titleMatches = game.title.toLocaleLowerCase("de").includes(q);
@@ -141,6 +147,9 @@ export function filterGames(games: Game[], filters: GameFilters): Game[] {
     if (format.length && !format.includes(game.format)) return false;
     if (service.length && (!game.service || !service.includes(game.service))) return false;
     if (tag.length && !tag.some((value) => game.tags.includes(value))) return false;
+    const loan = loanInfo(game.tags);
+    if (loanType.length && (!loan.type || !loanType.includes(loan.type))) return false;
+    if (loanPerson && !loan.person.toLocaleLowerCase("de").includes(loanPerson)) return false;
     return true;
   });
 }

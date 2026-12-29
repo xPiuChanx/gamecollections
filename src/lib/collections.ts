@@ -1,5 +1,6 @@
 import { STATUSES, type GameInput, type GameStatus } from "./games";
 import { splitBookCodes } from "./book-identifiers";
+import { isLoanMetadata } from "./collection-loans";
 
 export const COLLECTIONS = [
   { value: "games", label: "Videospiele", singular: "Videospiel", detail: "Plattform" },
@@ -25,7 +26,7 @@ export function collectionOf(tags: readonly string[]): CollectionType {
 }
 
 export function visibleTags(tags: readonly string[]): string[] {
-  return tags.filter((tag) => !tag.startsWith(PREFIX) && !tag.startsWith(YEAR_PREFIX) && !tag.startsWith(ISBN_PREFIX) && !tag.startsWith(EAN_PREFIX));
+  return tags.filter((tag) => !tag.startsWith(PREFIX) && !tag.startsWith(YEAR_PREFIX) && !tag.startsWith(ISBN_PREFIX) && !tag.startsWith(EAN_PREFIX) && !isLoanMetadata(tag));
 }
 
 export function bookEans(tags: readonly string[]): string[] {

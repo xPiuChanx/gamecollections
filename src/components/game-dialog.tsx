@@ -21,7 +21,10 @@ import {
   type GameInput,
 } from "@/lib/games";
 import { cn } from "@/lib/utils";
+import { loanInfo, LOAN_TYPES, withLoanInfo, type LoanType } from "@/lib/collection-loans";
+import { visibleTags } from "@/lib/collections";
 import type { BarcodeHit } from "@/lib/barcodes";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface GameDialogProps {
   open: boolean;
@@ -62,7 +65,9 @@ function GameForm({
   const [platform, setPlatform] = useState(game?.platform ?? scanned?.detail ?? "");
   const [format, setFormat] = useState<GameFormat>(game?.format ?? (scanned ? "retail" : "digital"));
   const [service, setService] = useState(game?.service ?? "");
-  const [tagText, setTagText] = useState(game?.tags.join(", ") ?? "");
+  const [tagText, setTagText] = useState(visibleTags(game?.tags ?? []).join(", "));
+  const [loanType, setLoanType] = useState<LoanType | null>(loanInfo(game?.tags ?? []).type);
+  const [loanPerson, setLoanPerson] = useState(loanInfo(game?.tags ?? []).person);
   const [cover, setCover] = useState<string | null>(game?.cover_url ?? scanned?.cover ?? null);
   const [hits, setHits] = useState<CoverHit[]>([]);
   const [searching, setSearching] = useState(false);
@@ -95,7 +100,7 @@ function GameForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    onSave({
+    onSave(withLoanInfo({
       title,
       platform,
       status: game?.status ?? "backlog",
@@ -103,7 +108,7 @@ function GameForm({
       service,
       tags: parseTags(tagText),
       cover_url: cover,
-    });
+    }, loanType, loanPerson));
   }
 
   return (
@@ -210,6 +215,21 @@ function GameForm({
           {tags.length > 0 && ` Bisher: ${tags.join(", ")}`}
         </p>
       </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor="game-loan-type">Ausleihe</Label>
+        <Select value={loanType ?? "__none__"} onValueChange={(value) => setLoanType(value === "__none__" ? null : value as LoanType)}>
+          <SelectTrigger id="game-loan-type"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">Keine Ausleihe</SelectItem>
+            {LOAN_TYPES.map((type) => <SelectItem key={type} value={type}>{type === "geliehen" ? "Geliehen" : "Verliehen"}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      {loanType && <div className="grid gap-2">
+        <Label htmlFor="game-loan-person">{loanType === "geliehen" ? "Geliehen von" : "Verliehen an"}</Label>
+        <Input id="game-loan-person" value={loanPerson} onChange={(event) => setLoanPerson(event.target.value)} maxLength={120} />
+      </div>}
 
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>

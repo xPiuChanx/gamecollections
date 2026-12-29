@@ -19,6 +19,7 @@ import {
 import { bookCoverHits, filmCoverHits, preferWikipediaCovers } from "@/lib/collection-covers";
 import { searchCoversFor, type CoverHit } from "@/lib/covers";
 import { parseTags, type Game, type GameInput, type GameStatus, type GameFormat } from "@/lib/games";
+import { loanInfo, LOAN_TYPES, withLoanInfo, type LoanType } from "@/lib/collection-loans";
 import type { BarcodeHit } from "@/lib/barcodes";
 
 interface Props {
@@ -46,6 +47,8 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange, scanned }: P
   const [title, setTitle] = useState(item?.title ?? scanned?.title ?? "");
   const [detail, setDetail] = useState(item?.platform ?? scanned?.detail ?? "");
   const [status, setStatus] = useState<GameStatus>(collectionStatus(item?.status ?? "backlog", collection));
+  const [loanType, setLoanType] = useState<LoanType | null>(loanInfo(item?.tags ?? []).type);
+  const [loanPerson, setLoanPerson] = useState(loanInfo(item?.tags ?? []).person);
   const [format, setFormat] = useState<GameFormat>(item?.format ?? "retail");
   const [service, setService] = useState(item?.service ?? "");
   const [tags, setTags] = useState(visibleTags(item?.tags ?? []).join(", "));
@@ -169,14 +172,15 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange, scanned }: P
     if (!title.trim()) return;
     const input = withCollection({
       title: title.trim(), platform: detail.trim() || "Unbekannt",
-      status: collection === "consoles" && !item ? "finished" : status,
+      status: collection === "films" ? item?.status ?? status : collection === "consoles" && !item ? "finished" : status,
       format: collection === "consoles" ? "retail" : format,
       service: collection !== "consoles" && format === "digital" ? service.trim() || null : null,
       tags: parseTags(tags), cover_url: cover.trim() || null,
     }, collection);
-    onSave(collection === "films" ? withFilmYear(input, year) : collection === "books"
+    const updated = collection === "films" ? withFilmYear(input, year) : collection === "books"
       ? withBookEans(withBookIsbns(input, item?.title === title.trim() ? bookIsbns(item.tags) : scanned?.isbn ? [scanned.isbn] : []),
-        item?.title === title.trim() ? bookEans(item.tags) : []) : input);
+        item?.title === title.trim() ? bookEans(item.tags) : []) : input;
+    onSave(withLoanInfo(updated, loanType, loanPerson));
   }
   return (
     <form onSubmit={submit} className="grid gap-4">
@@ -221,7 +225,7 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange, scanned }: P
         <Input id="film-year" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={year}
           placeholder="Wird automatisch gesucht" onChange={(event) => { yearEdited.current = true; setYear(event.target.value); }} />
       </div>}
-      {collection !== "consoles" && <div className="grid gap-2">
+      {collection !== "consoles" && collection !== "films" && <div className="grid gap-2">
         <Label htmlFor="item-status">Status</Label>
         <Select value={status} onValueChange={(v) => setStatus(v as GameStatus)}>
           <SelectTrigger id="item-status"><SelectValue /></SelectTrigger>
@@ -248,6 +252,20 @@ function ItemForm({ collection, item, saving, onSave, onOpenChange, scanned }: P
         <Label htmlFor="item-tags">Eigene Kategorien</Label>
         <Input id="item-tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Mit Komma trennen" maxLength={300} />
       </div>
+      <div className="grid gap-2">
+        <Label htmlFor="item-loan-type">Ausleihe</Label>
+        <Select value={loanType ?? "__none__"} onValueChange={(value) => setLoanType(value === "__none__" ? null : value as LoanType)}>
+          <SelectTrigger id="item-loan-type"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">Keine Ausleihe</SelectItem>
+            {LOAN_TYPES.map((type) => <SelectItem key={type} value={type}>{type === "geliehen" ? "Geliehen" : "Verliehen"}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      {loanType && <div className="grid gap-2">
+        <Label htmlFor="item-loan-person">{loanType === "geliehen" ? "Geliehen von" : "Verliehen an"}</Label>
+        <Input id="item-loan-person" value={loanPerson} onChange={(event) => setLoanPerson(event.target.value)} maxLength={120} />
+      </div>}
       {automatic ? <CoverPicker
         cover={cover || null}
         hits={hits}
