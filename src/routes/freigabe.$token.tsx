@@ -11,7 +11,7 @@ import { GameCover } from "@/components/game-cover";
 import { VirtualCollectionList } from "@/components/virtual-collection-list";
 import { sharedCollectionQuery } from "@/lib/collection-sharing";
 import { collectionStats } from "@/lib/collection-stats";
-import { loanInfo } from "@/lib/collection-loans";
+import { loanInfo, type LoanType } from "@/lib/collection-loans";
 import { COLLECTIONS, collectionOf, collectionStatus, collectionStatusLabel, filmYear, visibleTags } from "@/lib/collections";
 import { countFacet, filterGames, FORMAT_LABELS, type Game, type GameStatus } from "@/lib/games";
 
@@ -124,6 +124,7 @@ function SharedCollectionPage() {
 }
 
 function SharedCollectionOverview({ items, onOpen }: { items: Game[]; onOpen: (category: string) => void }) {
+  const [loanView, setLoanView] = useState<LoanType | null>(null);
   const stats = useMemo(() => COLLECTIONS.map((entry) => collectionStats(items, entry.value)), [items]);
   const loans = useMemo(() => items.reduce((counts, item) => {
     const type = loanInfo(item.tags).type;
@@ -131,14 +132,29 @@ function SharedCollectionOverview({ items, onOpen }: { items: Game[]; onOpen: (c
     if (type === "verliehen") counts.lent++;
     return counts;
   }, { borrowed: 0, lent: 0 }), [items]);
+  const loanItems = loanView ? items.filter((item) => loanInfo(item.tags).type === loanView) : [];
   const icons = { games: Gamepad2, consoles: Monitor, books: BookOpen, films: Clapperboard };
   return <section aria-label="Sammlungen" className="mt-6 grid gap-4">
     <p className="text-sm text-muted-foreground">{items.length} Einträge in der Sammlung</p>
     <div className="flex flex-wrap gap-2 text-sm">
-      <span className="rounded-full border px-3 py-1">Ausgeliehen: {loans.borrowed}</span>
-      <span className="rounded-full border px-3 py-1">Verliehen: {loans.lent}</span>
+      <button type="button" disabled={!loans.borrowed} aria-pressed={loanView === "geliehen"}
+        onClick={() => setLoanView("geliehen")}
+        className={`rounded-full border px-3 py-1 transition-colors hover:bg-muted disabled:cursor-default disabled:opacity-60 ${loanView === "geliehen" ? "border-primary bg-primary/10" : ""}`}>
+        Ausgeliehen: {loans.borrowed}
+      </button>
+      <button type="button" disabled={!loans.lent} aria-pressed={loanView === "verliehen"}
+        onClick={() => setLoanView("verliehen")}
+        className={`rounded-full border px-3 py-1 transition-colors hover:bg-muted disabled:cursor-default disabled:opacity-60 ${loanView === "verliehen" ? "border-primary bg-primary/10" : ""}`}>
+        Verliehen: {loans.lent}
+      </button>
     </div>
-    <div className="grid gap-4 md:grid-cols-2">
+    {loanView ? <section aria-label={loanView === "geliehen" ? "Ausgeliehene Einträge" : "Verliehene Einträge"} className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">{loanView === "geliehen" ? "Ausgeliehen" : "Verliehen"}</h2>
+        <Button type="button" variant="outline" size="sm" onClick={() => setLoanView(null)}>Zurück zur Übersicht</Button>
+      </div>
+      <VirtualCollectionList items={loanItems} renderItem={(game) => <SharedItem game={game} />} />
+    </section> : <div className="grid gap-4 md:grid-cols-2">
       {stats.map((stat) => {
         const Icon = icons[stat.category];
         return <article key={stat.category} className="grid content-start gap-4 rounded-xl border bg-card p-5">
@@ -153,7 +169,7 @@ function SharedCollectionOverview({ items, onOpen }: { items: Game[]; onOpen: (c
           </button>
         </article>;
       })}
-    </div>
+    </div>}
   </section>;
 }
 
