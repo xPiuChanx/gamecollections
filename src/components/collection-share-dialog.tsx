@@ -27,8 +27,15 @@ export function CollectionShareDialog() {
 
   return <Dialog open={open} onOpenChange={(value) => {
     setOpen(value); setConfirmRenew(false);
-    if (value) setOrigin(window.location.origin.includes("localhost")
-      ? window.location.origin : "https://gamecollections.lovable.app");
+    if (value) {
+      const host = window.location.hostname;
+      const base = host.endsWith("github.io")
+        ? `${window.location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}`
+        : host === "localhost" || host === "127.0.0.1"
+          ? window.location.origin
+          : "https://xpiuchanx.github.io/gamecollections";
+      setOrigin(base);
+    }
   }}>
     <DialogTrigger asChild><Button variant="outline" aria-label="Sammlung freigeben"><Share2 /><span className="hidden sm:inline">Freigeben</span></Button></DialogTrigger>
     <DialogContent className="sm:max-w-lg">
@@ -40,13 +47,14 @@ export function CollectionShareDialog() {
         <p className="text-sm font-medium" role="status">{active ? "Freigabe ist aktiv · Nur Lesezugang" : "Freigabe ist deaktiviert"}</p>
         {active ? <>
           <div className="grid gap-2">
-            <label htmlFor="share-url" className="text-sm">Freigabelink</label>
+            <label htmlFor="share-url" className="text-sm">Öffentlicher Leselink</label>
             <Input id="share-url" value={url} readOnly onFocus={(event) => event.target.select()} />
             <Button variant="outline" onClick={async () => {
               try { await navigator.clipboard.writeText(url); toast.success("Link kopiert"); }
               catch { toast.error("Bitte markiere und kopiere den Link aus dem Feld."); }
             }}><Copy /> Link kopieren</Button>
           </div>
+          <p className="text-sm text-muted-foreground">Dieser Link öffnet die Sammlung auf GitHub Pages. Leser brauchen dafür kein Lovable- oder GitHub-Konto.</p>
           <p className="text-sm text-muted-foreground">Der Link kann weitergegeben werden. Beim Deaktivieren oder Erneuern verliert der bisherige Link seinen Zugriff. Bereits angesehene Inhalte lassen sich nicht zurückholen.</p>
           {confirmRenew ? <div className="grid gap-3 rounded-lg border p-3">
             <p className="text-sm">Der bisherige Link wird ungültig. Möchtest du einen neuen erstellen?</p>
