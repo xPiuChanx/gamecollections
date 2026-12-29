@@ -2,11 +2,18 @@ import { useState } from "react";
 import { coverCandidates } from "@/lib/steam-cover-urls";
 import { cn } from "@/lib/utils";
 
-export function GameCover({ url, title, className }: { url: string; title: string; className: string }) {
-  return <CoverImage key={url} url={url} title={title} className={className} />;
+interface CoverProps {
+  url: string;
+  title: string;
+  className: string;
+  onFailure?: () => void;
 }
 
-function CoverImage({ url, title, className }: { url: string; title: string; className: string }) {
+export function GameCover(props: CoverProps) {
+  return <CoverImage key={props.url} {...props} />;
+}
+
+function CoverImage({ url, title, className, onFailure }: CoverProps) {
   const [index, setIndex] = useState(0);
   const [wide, setWide] = useState(false);
   const candidates = coverCandidates(url);
@@ -21,7 +28,11 @@ function CoverImage({ url, title, className }: { url: string; title: string; cla
       <img src={current} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
         data-testid="game-cover" className="relative size-full object-contain"
         onLoad={(event) => setWide(event.currentTarget.naturalWidth > event.currentTarget.naturalHeight)}
-        onError={() => { setWide(false); setIndex((previous) => previous + 1); }} />
+        onError={() => {
+          setWide(false);
+          if (index + 1 >= candidates.length) onFailure?.();
+          setIndex((previous) => previous + 1);
+        }} />
     </div>
   );
 }

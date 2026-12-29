@@ -1,7 +1,8 @@
 import { bookEans, bookIsbns, collectionOf } from "./collections";
 import { bookTitleScore } from "./collection-lookup";
 import { lookupBarcode } from "./barcode.functions";
-import { searchBookCovers, searchFilmCovers } from "./collection-covers";
+import { searchFilmCovers } from "./collection-covers";
+import { imageLoads, searchVerifiedBookCover } from "./verified-book-cover";
 import { searchCoversFor } from "./covers";
 import { searchGameCovers } from "./game-covers";
 import type { GameInput } from "./games";
@@ -55,8 +56,9 @@ export async function findImportCover(game: GameInput, signal?: AbortSignal): Pr
   const category = collectionOf(game.tags);
   if (category === "books") {
     const cover = await findBookCoverByIdentifiers(game, signal);
-    if (cover || signal?.aborted) return cover;
-    return (await searchBookCovers(title, signal))[0]?.url ?? null;
+    if (cover && cover !== game.cover_url && await imageLoads(cover, signal)) return cover;
+    if (signal?.aborted) return null;
+    return searchVerifiedBookCover(title, game.platform, signal, game.cover_url);
   }
   if (category === "films") {
     return (await searchFilmCovers(title, signal))[0]?.url ?? null;
@@ -73,9 +75,10 @@ export async function addImportCovers(
   onProgress: (progress: CoverProgress) => void,
   findCover: (game: GameInput, signal?: AbortSignal) => Promise<string | null> = findImportCover,
   preferBookIdentifiers = false,
+  retryExisting = false,
 ): Promise<{ rows: GameInput[]; found: number; missing: number }> {
   const result = rows.map((row) => ({ ...row }));
-  const pending = result.flatMap((row, index) => !row.cover_url || (preferBookIdentifiers &&
+  const pending = result.flatMap((row, index) => retryExisting || !row.cover_url || (preferBookIdentifiers &&
     collectionOf(row.tags) === "books" && (bookIsbns(row.tags).length || bookEans(row.tags).length)) ? [index] : []);
   let next = 0;
   let done = 0;
@@ -88,12 +91,12 @@ export async function addImportCovers(
       const index = pending[next++]!;
       const row = result[index]!;
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 15000);
+      const timeout = setTimeout(() => controller.abort(), collectionOf(row.tags) === "books" ? 45000 : 15000);
       try {
         const cover = row.cover_url && preferBookIdentifiers
           ? await findBookCoverByIdentifiers(row, controller.signal)
           : await findCover(row, controller.signal);
-        if (cover) {
+        if (cover && cover !== row.cover_url) {
           row.cover_url = cover;
           found++;
         }

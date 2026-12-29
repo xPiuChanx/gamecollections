@@ -168,13 +168,20 @@ function CollectionPage() {
   const [editing, setEditing] = useState<Game | null>(null);
   const [scanned, setScanned] = useState<BarcodeHit | null>(null);
   const [deleting, setDeleting] = useState<Game | null>(null);
+  const [failedBookCovers, setFailedBookCovers] = useState<Record<string, string>>({});
 
   const facets = useMemo(() => collectionFacets(games, search, category), [games, search, category]);
 
   const visible = useMemo(() => filterGames(games, category === "consoles" ? { ...search, format: undefined, status: undefined } : search), [games, search, category]);
   const { view, category: _category, ...activeFilters } = search;
   const hasFilters = Object.values(activeFilters).some(Boolean);
-  const missingCovers = games.filter((g) => !g.cover_url);
+  const missingCovers = games.filter((g) => !g.cover_url ||
+    (category === "books" && failedBookCovers[g.id] === g.cover_url));
+  function reportFailedCover(game: Game) {
+    if (category !== "books" || !game.cover_url) return;
+    const url = game.cover_url;
+    setFailedBookCovers((previous) => previous[game.id] === url ? previous : { ...previous, [game.id]: url });
+  }
   const missingYears = category === "films" ? games.filter((g) => !filmYear(g.tags)) : [];
 
   function setFilter(key: "q", value: string | undefined) {
@@ -235,10 +242,10 @@ function CollectionPage() {
 
   const fillCovers = useMutation({
     mutationFn: async (targets: Game[]) => {
-      const { rows, found } = await addImportCovers(targets, () => {});
+      const { rows, found } = await addImportCovers(targets, () => {}, undefined, false, true);
       for (const [index, game] of targets.entries()) {
         const url = rows[index]?.cover_url;
-        if (!url) continue;
+        if (!url || url === game.cover_url) continue;
         const { error } = await supabase.from("games").update({ cover_url: url }).eq("id", game.id);
         if (error) throw error;
       }
@@ -464,7 +471,7 @@ function CollectionPage() {
               items={visible}
               renderItem={(game) => (
                 <>
-                  <Cover game={game} className="h-16 w-12 rounded" />
+                    <Cover game={game} className="h-16 w-12 rounded" onFailure={() => reportFailedCover(game)} />
                   <div className="grid min-w-0 gap-1.5">
                     <ItemTitle game={game} />
                     <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
@@ -653,7 +660,7 @@ function FacetGroup({
   );
 }
 
-function Cover({ game, className }: { game: Game; className: string }) {
+function Cover({ game, className, onFailure }: { game: Game; className: string; onFailure?: () => void }) {
   if (!game.cover_url) {
     return (
       <div
@@ -667,7 +674,7 @@ function Cover({ game, className }: { game: Game; className: string }) {
       </div>
     );
   }
-  return <GameCover url={game.cover_url} title={game.title} className={className} />;
+  return <GameCover url={game.cover_url} title={game.title} className={className} {...(onFailure ? { onFailure } : {})} />;
 }
 
 function ItemTitle({ game }: { game: Game }) {

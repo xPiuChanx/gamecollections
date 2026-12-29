@@ -43,7 +43,7 @@ export function bookTitleScore(title: string, candidate: string): number {
   const wantedWords = wanted.split(" ");
   const foundWords = found.split(" ");
   const subtitle = title.split(/\s*[:–—]\s*|\s+-\s+/).slice(1).join(" ");
-  if (bookTitleKey(subtitle) === found && foundWords.length >= 3) return 350;
+  if (bookTitleKey(subtitle) === found && foundWords.length >= 2) return 350;
   if (!wantedWords.every((word) => foundWords.includes(word))) return 0;
   return Math.max(1, 500 - (foundWords.length - wantedWords.length));
 }
