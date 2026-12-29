@@ -169,6 +169,7 @@ function CollectionPage() {
   const [scanned, setScanned] = useState<BarcodeHit | null>(null);
   const [deleting, setDeleting] = useState<Game | null>(null);
   const [failedBookCovers, setFailedBookCovers] = useState<Record<string, string>>({});
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const facets = useMemo(() => collectionFacets(games, search, category), [games, search, category]);
 
@@ -359,7 +360,13 @@ function CollectionPage() {
 
       {overview ? <CollectionOverview items={allGames} /> : <>
       <div className="mt-6 grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
-        <aside aria-label="Filter" className="grid content-start gap-6">
+        <aside aria-label="Filter" className="grid content-start gap-4">
+          <Button type="button" variant="outline" className="justify-between lg:hidden"
+            aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
+            {filtersOpen ? "Filter ausblenden" : "Filter anzeigen"}
+            <ChevronDown className={cn("transition-transform", filtersOpen && "rotate-180")} />
+          </Button>
+          <div className={cn("gap-6 lg:grid", filtersOpen ? "grid" : "hidden")}>
           <div className="grid gap-2">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -426,6 +433,7 @@ function CollectionPage() {
               <FileSpreadsheet /> Aus READO importieren
             </Button>}
           </section>
+          </div>
         </aside>
 
         <section aria-label={definition.label} className="min-w-0">

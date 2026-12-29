@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
-import { BookOpen, Clapperboard, Gamepad2, LockKeyhole, Monitor, RefreshCw } from "lucide-react";
-import { useMemo } from "react";
+import { BookOpen, ChevronDown, Clapperboard, Gamepad2, LockKeyhole, Monitor, RefreshCw } from "lucide-react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,6 +57,7 @@ function SharedCollectionPage() {
   const { data, refetch, isFetching } = useSuspenseQuery(sharedCollectionQuery(token));
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const category = COLLECTIONS.find((entry) => entry.value === search.category);
   const items = useMemo(() => data.items
     .filter((game) => !category || collectionOf(game.tags) === category.value)
@@ -91,6 +92,12 @@ function SharedCollectionPage() {
     </nav>
     {!category ? <SharedCollectionOverview items={items} onOpen={(value) => void navigate({ to: ".", search: { category: value } })} /> : <div className="mt-6 grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
       <aside aria-label="Filter" className="grid content-start gap-4">
+        <Button type="button" variant="outline" className="justify-between lg:hidden"
+          aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
+          {filtersOpen ? "Filter ausblenden" : "Filter anzeigen"}
+          <ChevronDown className={`transition-transform ${filtersOpen ? "rotate-180" : ""}`} />
+        </Button>
+        <div className={`gap-4 lg:grid ${filtersOpen ? "grid" : "hidden"}`}>
         <Input aria-label="Titel suchen" placeholder="Titel suchen" value={search.q ?? ""} onChange={(event) => setFilter("q", event.target.value)} />
         {facets.filter((facet) => facet.values.length > 0 && !(category?.value === "consoles" && ["status", "format", "service"].includes(facet.key)) && !(category?.value === "games" && facet.key === "status")).map((facet) => <div key={facet.key} className="grid gap-2">
           <label id={`label-${facet.key}`} className="text-sm text-muted-foreground">{facet.label}</label>
@@ -102,6 +109,7 @@ function SharedCollectionPage() {
           </Select>
         </div>)}
         <Button variant="outline" onClick={() => void navigate({ to: ".", search: category ? { category: category.value } : {}, replace: true })}>Alle Filter zurücksetzen</Button>
+        </div>
       </aside>
       <section aria-label={category?.label ?? "Gesamte Sammlung"} className="min-w-0">
         <p className="mb-4 font-mono text-sm text-muted-foreground" data-testid="game-count">{visible.length} von {items.length} Einträgen</p>
