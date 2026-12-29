@@ -9,6 +9,26 @@ import { createBarcodeReader } from "@/lib/barcode-reader";
 import { scanVideoFrame } from "@/lib/barcode-enhancement";
 import { openScannerCamera, prepareScannerFocus, stopCamera } from "@/lib/scanner-camera";
 
+type NativeDetection = { rawValue: string };
+type NativeBarcodeDetector = { detect(source: CanvasImageSource): Promise<NativeDetection[]> };
+type NativeBarcodeDetectorConstructor = {
+  new(options?: { formats?: string[] }): NativeBarcodeDetector;
+  getSupportedFormats?: () => Promise<string[]>;
+};
+
+async function createNativeDetector(): Promise<NativeBarcodeDetector | null> {
+  const Detector = (window as Window & { BarcodeDetector?: NativeBarcodeDetectorConstructor }).BarcodeDetector;
+  if (!Detector) return null;
+  const wanted = ["ean_13", "ean_8", "upc_a", "upc_e", "itf", "code_128"];
+  try {
+    const supported = await Detector.getSupportedFormats?.();
+    const formats = supported ? wanted.filter((format) => supported.includes(format)) : wanted;
+    return formats.length ? new Detector({ formats }) : null;
+  } catch {
+    return null;
+  }
+}
+
 function CameraView({ onScan, onError }: { onScan: (code: string) => void; onError: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const focusTrack = useRef<MediaStreamTrack | null>(null);
@@ -23,6 +43,7 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
     async function start() {
       try {
         const reader = await createBarcodeReader();
+        let nativeDetector = await createNativeDetector();
         if (stopped || !video.current) return;
         stream = await openScannerCamera(controller.signal);
         focusTrack.current = stream.getVideoTracks()[0] ?? null;
@@ -35,19 +56,28 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
         const original = document.createElement("canvas");
         const enhanced = document.createElement("canvas");
         let attempt = 0;
-        function scan() {
+        async function scan() {
           if (stopped) return;
           let code: string | null = null;
-          try { code = scanVideoFrame(element!, reader, original, enhanced, attempt++); } catch { /* Wait for the next frame. */ }
+          if (nativeDetector) {
+            try {
+              const detections = await nativeDetector.detect(element!);
+              code = detections.map((detection) => normalizeBarcode(detection.rawValue)).find(Boolean) ?? null;
+            } catch { nativeDetector = null; }
+          }
+          if (stopped) return;
+          if (!code) {
+            try { code = scanVideoFrame(element!, reader, original, enhanced, attempt++); } catch { /* Wait for the next frame. */ }
+          }
           if (code) {
             stopped = true;
             if (stream) stopCamera(stream);
             callbacks.current.onScan(code);
             return;
           }
-          timer = setTimeout(scan, 200);
+          timer = setTimeout(() => { void scan(); }, 120);
         }
-        scan();
+        void scan();
       } catch {
         if (!stopped) callbacks.current.onError();
       }
@@ -78,7 +108,7 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
       <Focus /> {refocusing ? "Fokus wird eingestellt …" : "Fokus aktualisieren"}
     </Button>
     <p className="text-xs text-muted-foreground">
-      Barcode im Rahmen halten und etwas Abstand lassen. Wenn das Bild unscharf ist, Fokus aktualisieren; die Kamera stellt dann erneut scharf.
+      Live-Scan läuft. Barcode im Rahmen halten und etwa 10–15 cm Abstand lassen. Bei Unschärfe Fokus aktualisieren oder das Gerät etwas weiter weg halten.
     </p>
   </div>;
 }

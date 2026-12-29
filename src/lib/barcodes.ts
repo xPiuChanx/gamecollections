@@ -22,9 +22,26 @@ export function normalizeBarcode(input: string): string | null {
     code = stem + check;
   }
   if (!/^(?:[0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14})$/.test(code)) return null;
+  if (!hasValidCheckDigit(code) && code.length === 8) {
+    const expanded = expandUpcE(code);
+    if (expanded && hasValidCheckDigit(expanded)) return expanded;
+  }
+  return hasValidCheckDigit(code) ? code : null;
+}
+
+function hasValidCheckDigit(code: string): boolean {
   const digits = [...code].reverse().map(Number);
   const sum = digits.reduce((total, digit, index) => total + digit * (index % 2 ? 3 : 1), 0);
-  return sum % 10 === 0 ? code : null;
+  return sum % 10 === 0;
+}
+
+function expandUpcE(code: string): string | null {
+  const [numberSystem, d1, d2, d3, d4, d5, d6, checkDigit] = code;
+  if ((numberSystem !== "0" && numberSystem !== "1") || !d1 || !d2 || !d3 || !d4 || !d5 || !d6 || !checkDigit) return null;
+  if (d6 <= "2") return `${numberSystem}${d1}${d2}${d6}0000${d3}${d4}${d5}${checkDigit}`;
+  if (d6 === "3") return `${numberSystem}${d1}${d2}${d3}00000${d4}${d5}${checkDigit}`;
+  if (d6 === "4") return `${numberSystem}${d1}${d2}${d3}${d4}00000${d5}${checkDigit}`;
+  return `${numberSystem}${d1}${d2}${d3}${d4}${d5}0000${d6}${checkDigit}`;
 }
 
 export function productPlatform(title: string): string {

@@ -32,7 +32,7 @@ export async function prepareScannerFocus(track: MediaStreamTrack): Promise<void
   try {
     const zoom = (track.getCapabilities?.() as ZoomCapabilities | undefined)?.zoom;
     if (!zoom || !Number.isFinite(zoom.min) || !Number.isFinite(zoom.max) || zoom.max <= zoom.min) return;
-    const target = Math.min(zoom.max, Math.max(zoom.min, 1.5));
+    const target = Math.min(zoom.max, Math.max(zoom.min, 1));
     const value = zoom.step && zoom.step > 0
       ? Math.min(zoom.max, zoom.min + Math.round((target - zoom.min) / zoom.step) * zoom.step) : target;
     const modes = (track.getCapabilities() as MediaTrackCapabilities & { focusMode?: string[] }).focusMode;
