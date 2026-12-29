@@ -1,9 +1,10 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
-import { BookOpen, ChevronDown, Clapperboard, Gamepad2, LockKeyhole, Monitor, RefreshCw, Search } from "lucide-react";
+import { BookOpen, ChevronDown, Clapperboard, Gamepad2, LockKeyhole, Monitor, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import { DebouncedTitleSearch } from "@/components/debounced-title-search";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { GameCover } from "@/components/game-cover";
@@ -111,11 +112,7 @@ function SharedCollectionPage() {
         </div>
       </aside>
       <section aria-label={category?.label ?? "Gesamte Sammlung"} className="min-w-0">
-        <div className="relative mb-4">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label="Titel suchen" placeholder="Titel suchen" value={search.q ?? ""}
-            onChange={(event) => setFilter("q", event.target.value)} className="pl-9" />
-        </div>
+        <DebouncedTitleSearch value={search.q ?? ""} onChange={(value) => setFilter("q", value)} />
         <p className="mb-4 font-mono text-sm text-muted-foreground" data-testid="game-count">{visible.length} von {items.length} Einträgen</p>
         {visible.length === 0 ? <p className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">{items.length ? "Kein Eintrag passt zu diesen Filtern." : "Diese Sammlung enthält noch keine Einträge."}</p> :
           <VirtualCollectionList items={visible} renderItem={(game) => <SharedItem game={game} />} />}

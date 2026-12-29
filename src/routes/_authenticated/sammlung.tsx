@@ -29,6 +29,7 @@ import { z } from "zod";
 
 import { GameDialog } from "@/components/game-dialog";
 import { CollectionShareDialog } from "@/components/collection-share-dialog";
+import { DebouncedTitleSearch } from "@/components/debounced-title-search";
 import { VirtualCollectionList } from "@/components/virtual-collection-list";
 import { BarcodeScanner } from "@/components/barcode-scanner";
 import type { BarcodeHit, ScannableCollection } from "@/lib/barcodes";
@@ -427,11 +428,7 @@ function CollectionPage() {
         </aside>
 
         <section aria-label={definition.label} className="min-w-0">
-          <div className="relative mb-4">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input aria-label="Titel suchen" placeholder="Titel suchen" value={search.q ?? ""}
-              onChange={(e) => setFilter("q", e.target.value)} className="pl-9" />
-          </div>
+          <DebouncedTitleSearch value={search.q ?? ""} onChange={(value) => setFilter("q", value)} />
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <p className="font-mono text-sm text-muted-foreground" data-testid="game-count">
               {visible.length} von {games.length} Einträgen
