@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Barcode, ScanLine } from "lucide-react";
+import { Barcode, Focus, ScanLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { lookupBarcode } from "@/lib/barcode.functions";
@@ -7,10 +7,12 @@ import { normalizeBarcode, type BarcodeHit, type ScannableCollection } from "@/l
 import { COLLECTIONS } from "@/lib/collections";
 import { createBarcodeReader } from "@/lib/barcode-reader";
 import { scanVideoFrame } from "@/lib/barcode-enhancement";
-import { openScannerCamera, stopCamera } from "@/lib/scanner-camera";
+import { openScannerCamera, prepareScannerFocus, stopCamera } from "@/lib/scanner-camera";
 
 function CameraView({ onScan, onError }: { onScan: (code: string) => void; onError: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
+  const focusTrack = useRef<MediaStreamTrack | null>(null);
+  const [refocusing, setRefocusing] = useState(false);
   const callbacks = useRef({ onScan, onError });
   callbacks.current = { onScan, onError };
   useEffect(() => {
@@ -23,10 +25,12 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
         const reader = await createBarcodeReader();
         if (stopped || !video.current) return;
         stream = await openScannerCamera(controller.signal);
+        focusTrack.current = stream.getVideoTracks()[0] ?? null;
         const element = video.current;
         if (stopped || !element) { stopCamera(stream); return; }
         element.srcObject = stream;
         await element.play();
+        if (focusTrack.current) await prepareScannerFocus(focusTrack.current);
         if (stopped) return;
         const original = document.createElement("canvas");
         const enhanced = document.createElement("canvas");
@@ -54,6 +58,7 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
       controller.abort();
       if (timer) clearTimeout(timer);
       if (stream) stopCamera(stream);
+      focusTrack.current = null;
       if (video.current) video.current.srcObject = null;
     };
   }, []);
@@ -62,8 +67,18 @@ function CameraView({ onScan, onError }: { onScan: (code: string) => void; onErr
       <video ref={video} className="absolute inset-0 size-full object-cover" muted playsInline autoPlay />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-[10%] top-1/4 h-1/2 rounded border border-white/60" />
     </div>
+    <Button type="button" variant="outline" size="sm" disabled={refocusing}
+      onClick={async () => {
+        const track = focusTrack.current;
+        if (!track) return;
+        setRefocusing(true);
+        await prepareScannerFocus(track);
+        setRefocusing(false);
+      }}>
+      <Focus /> {refocusing ? "Fokus wird eingestellt …" : "Fokus aktualisieren"}
+    </Button>
     <p className="text-xs text-muted-foreground">
-      Barcode ins Feld halten und etwas Abstand lassen. Das Bild wird automatisch nachgeschärft und durchsucht.
+      Barcode im Rahmen halten und etwas Abstand lassen. Wenn das Bild unscharf ist, Fokus aktualisieren; die Kamera stellt dann erneut scharf.
     </p>
   </div>;
 }

@@ -9,13 +9,18 @@ export function rearCameraConstraints(): MediaTrackConstraints {
 }
 
 export async function enableContinuousFocus(track: MediaStreamTrack): Promise<boolean> {
-  try {
-    const caps = track.getCapabilities?.() as (MediaTrackCapabilities & { focusMode?: string[] }) | undefined;
-    if (track.readyState === "ended" || !caps?.focusMode?.includes("continuous")) return false;
-    const focus: MediaTrackConstraintSet & { focusMode: string } = { focusMode: "continuous" };
-    await track.applyConstraints({ ...track.getConstraints(), advanced: [focus] });
-    return true;
-  } catch {
-    return false;
+  if (track.readyState === "ended") return false;
+  let caps: (MediaTrackCapabilities & { focusMode?: string[] }) | undefined;
+  try { caps = track.getCapabilities?.() as typeof caps; } catch { /* Continue with a best-effort autofocus request. */ }
+  const supported = caps?.focusMode;
+  const modes = supported?.includes("continuous") ? ["continuous"]
+    : supported?.includes("auto") ? ["auto"] : ["continuous", "auto"];
+  for (const mode of modes) {
+    try {
+      const focus: MediaTrackConstraintSet & { focusMode: string } = { focusMode: mode };
+      await track.applyConstraints({ ...track.getConstraints(), advanced: [focus] });
+      return true;
+    } catch { /* Try the next autofocus mode if this camera supports one. */ }
   }
+  return false;
 }
