@@ -153,6 +153,7 @@ function CollectionPage() {
   const queryClient = useQueryClient();
 
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [readoOpen, setReadoOpen] = useState(false);
   const [editing, setEditing] = useState<Game | null>(null);
@@ -230,6 +231,22 @@ function CollectionPage() {
       toast.success("Gelöscht");
     },
     onError: () => toast.error("Das Spiel konnte nicht gelöscht werden."),
+  });
+
+  const removeAllInCategory = useMutation({
+    mutationFn: async () => {
+      const ids = games.map((game) => game.id);
+      if (ids.length === 0) return 0;
+      const { error } = await supabase.from("games").delete().in("id", ids);
+      if (error) throw error;
+      return ids.length;
+    },
+    onSuccess: async (count) => {
+      await queryClient.invalidateQueries({ queryKey: gamesQueryOptions.queryKey });
+      setDeleteAllOpen(false);
+      toast.success(`${count} Einträge gelöscht`);
+    },
+    onError: () => toast.error(`Die ${definition.label} konnten nicht gelöscht werden.`),
   });
 
   const fillCovers = useMutation({
@@ -403,6 +420,10 @@ function CollectionPage() {
             {category === "books" && <Button variant="outline" className="justify-start" onClick={() => setReadoOpen(true)}>
               <FileSpreadsheet /> Aus READO importieren
             </Button>}
+            <Button variant="destructive" className="justify-start" disabled={games.length === 0}
+              onClick={() => setDeleteAllOpen(true)}>
+              <Trash2 /> Alle Einträge löschen
+            </Button>
           </section>
           </div>
         </aside>
@@ -510,6 +531,27 @@ function CollectionPage() {
               }}
             >
               Löschen
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={deleteAllOpen} onOpenChange={(open) => !open && setDeleteAllOpen(false)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Alle {definition.label} löschen?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Damit werden alle {games.length} Einträge in „{definition.label}“ dauerhaft aus deiner Sammlung entfernt. Diese Aktion lässt sich nicht rückgängig machen.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removeAllInCategory.isPending}>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={removeAllInCategory.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                removeAllInCategory.mutate();
+              }}>
+              {removeAllInCategory.isPending ? "Löscht …" : "Alle löschen"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
