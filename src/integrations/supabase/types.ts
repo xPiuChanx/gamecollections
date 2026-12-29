@@ -14,6 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
+      collection_shares: {
+        Row: {
+          enabled: boolean
+          token: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          enabled?: boolean
+          token: string
+          user_id?: string
+        }
+        Update: {
+          enabled?: boolean
+          token?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       games: {
         Row: {
           cover_url: string | null
@@ -62,7 +81,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      read_shared_collection: {
+        Args: { p_limit?: number; p_offset?: number; p_token: string }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never

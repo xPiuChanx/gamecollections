@@ -41,3 +41,4 @@ use the editor.
 - Spreadsheet import parses the file in the browser (`read-excel-file/browser`, loaded on demand in `src/components/import-dialog.tsx`); column mapping and the duplicate-count rule are pure functions in `src/lib/game-import.ts`, tested in `src/test/game-import.test.ts`. Why: no upload or server step, and the matching rule stays testable.
 
 - Collection lists use window-scroll virtualization in `src/components/virtual-collection-list.tsx` with measured row heights. Why: large collections must not mount thousands of covers and action buttons at once.
+- Public collection sharing reads only through the token-validated, read-only `read_shared_collection` database function; sharing settings remain owner-scoped and private collection queries stay unchanged. Why: visitors must never enumerate owners, discover links, or gain write access.

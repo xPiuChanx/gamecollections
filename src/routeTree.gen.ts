@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedSammlungRouteImport } from './routes/_authenticated/sammlung'
+import { Route as FreigabeTokenRouteImport } from './routes/freigabe.$token'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -39,18 +40,25 @@ const AuthenticatedSammlungRoute = AuthenticatedSammlungRouteImport.update({
   path: '/sammlung',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const FreigabeTokenRoute = FreigabeTokenRouteImport.update({
+  id: '/freigabe/$token',
+  path: '/freigabe/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sammlung': typeof AuthenticatedSammlungRoute
+  '/freigabe/$token': typeof FreigabeTokenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sammlung': typeof AuthenticatedSammlungRoute
+  '/freigabe/$token': typeof FreigabeTokenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -59,12 +67,14 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/sammlung': typeof AuthenticatedSammlungRoute
+  '/freigabe/$token': typeof FreigabeTokenRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/auth' | '/reset-password' | '/sammlung'
+  fullPaths:
+    '/' | '/auth' | '/reset-password' | '/sammlung' | '/freigabe/$token'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth' | '/reset-password' | '/sammlung'
+  to: '/' | '/auth' | '/reset-password' | '/sammlung' | '/freigabe/$token'
   id:
     | '__root__'
     | '/'
@@ -72,6 +82,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/reset-password'
     | '/_authenticated/sammlung'
+    | '/freigabe/$token'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -79,6 +90,7 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  FreigabeTokenRoute: typeof FreigabeTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -118,6 +130,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSammlungRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/freigabe/$token': {
+      id: '/freigabe/$token'
+      path: '/freigabe/$token'
+      fullPath: '/freigabe/$token'
+      preLoaderRoute: typeof FreigabeTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -137,6 +156,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  FreigabeTokenRoute: FreigabeTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

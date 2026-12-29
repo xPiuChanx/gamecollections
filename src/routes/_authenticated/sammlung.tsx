@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import { GameDialog } from "@/components/game-dialog";
+import { CollectionShareDialog } from "@/components/collection-share-dialog";
 import { VirtualCollectionList } from "@/components/virtual-collection-list";
 import { BarcodeScanner } from "@/components/barcode-scanner";
 import type { BarcodeHit, ScannableCollection } from "@/lib/barcodes";
@@ -312,6 +313,7 @@ function CollectionPage() {
           <h1 className="truncate text-2xl font-bold tracking-tight sm:text-3xl">Meine Sammlung</h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <CollectionShareDialog />
           <BarcodeScanner collection={overview ? undefined : category} onApply={(hit, target) => void applyScan(hit, target)} />
           {!overview && <Button onClick={openNew}>
             <Plus />

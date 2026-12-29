@@ -10,3 +10,5 @@
 - [x] Excel-Import mit Abgleich gegen die Sammlung und „Trotzdem importieren“
 
 - [x] Ladezeit der großen Videospiele-Sammlung optimieren und im Browser prüfen
+- [ ] Widerrufbaren Freigabelink und öffentliche Nur-Lese-Liste ergänzen
+- [ ] Freigabe, Link-Erneuerung und Zugriffsschutz prüfen
