@@ -323,6 +323,26 @@ function CollectionPage() {
     });
   }
 
+  const editDialog = dialogCategory === "games" ? <GameDialog
+    open={dialogOpen}
+    onOpenChange={setDialogOpen}
+    game={editing}
+    scanned={scanned}
+    saving={save.isPending}
+    onSave={(input) => save.mutate({ id: editing?.id ?? null, input })}
+    platforms={unique([...facets.platform.map((f) => f.value), ...PLATFORM_SUGGESTIONS])}
+    services={unique([...facets.service.map((f) => f.value), ...SERVICE_SUGGESTIONS])}
+    tags={facets.tag.map((f) => f.value)}
+  /> : <CollectionItemDialog
+    open={dialogOpen}
+    onOpenChange={setDialogOpen}
+    collection={dialogCategory}
+    item={editing}
+    scanned={scanned}
+    saving={save.isPending}
+    onSave={(input) => save.mutate({ id: editing?.id ?? null, input })}
+  />;
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b pb-5">
@@ -491,26 +511,6 @@ function CollectionPage() {
         </section>
       </div>
 
-      {dialogCategory === "games" ? <GameDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        game={editing}
-        scanned={scanned}
-        saving={save.isPending}
-        onSave={(input) => save.mutate({ id: editing?.id ?? null, input })}
-        platforms={unique([...facets.platform.map((f) => f.value), ...PLATFORM_SUGGESTIONS])}
-        services={unique([...facets.service.map((f) => f.value), ...SERVICE_SUGGESTIONS])}
-        tags={facets.tag.map((f) => f.value)}
-      /> : <CollectionItemDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        collection={dialogCategory}
-        item={editing}
-        scanned={scanned}
-        saving={save.isPending}
-        onSave={(input) => save.mutate({ id: editing?.id ?? null, input })}
-      />}
-
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} games={games} collection={category} />
       {category === "books" && <ReadoImportDialog open={readoOpen} onOpenChange={setReadoOpen} books={games} />}
 
@@ -558,6 +558,7 @@ function CollectionPage() {
         </AlertDialogContent>
       </AlertDialog>
       </>}
+      {editDialog}
     </div>
   );
 }
