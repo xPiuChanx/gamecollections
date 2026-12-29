@@ -733,8 +733,7 @@ function GameBadges({ game }: { game: Game }) {
     <>
       {category !== "consoles" && <span className={cn("rounded-full px-2.5 py-1",
         game.format === "digital" ? "bg-sky-500/15 text-sky-300"
-          : category !== "games" ? "bg-fuchsia-500/10 text-fuchsia-300"
-            : "bg-secondary text-secondary-foreground")}>
+          : "bg-rose-500/10 text-rose-300")}>
         {category !== "games" && game.format === "retail" ? "Physisch" : FORMAT_LABELS[game.format]}
         {game.format === "digital" && game.service && <span className="ml-1 font-normal text-muted-foreground">({game.service})</span>}
       </span>}

@@ -176,7 +176,7 @@ function SharedItem({ game }: { game: Game }) {
       <h2 className={`break-words font-semibold ${loanInfo(game.tags).type ? "text-red-400" : ""}`}>{game.title}</h2>
       <p className="text-sm text-muted-foreground">{[game.platform === "Unbekannt" ? "" : game.platform, year].filter(Boolean).join(" · ")}</p>
       <div className="flex flex-wrap gap-1.5 text-xs text-muted-foreground">
-        {category !== "consoles" && <span className={`rounded-full border px-2 py-1 ${game.format === "retail" && category !== "games" ? "border-fuchsia-400/25 bg-fuchsia-500/10 text-fuchsia-300" : ""}`}>
+        {category !== "consoles" && <span className={`rounded-full border px-2 py-1 ${game.format === "retail" ? "border-rose-400/25 bg-rose-500/10 text-rose-300" : ""}`}>
           {game.format === "retail" && category !== "games" ? "Physisch" : FORMAT_LABELS[game.format]}{game.format === "digital" && game.service ? ` · ${game.service}` : ""}
         </span>}
         {visibleTags(game.tags).map((tag) => <span key={tag} className="rounded-full border px-2 py-1">{tag}</span>)}
