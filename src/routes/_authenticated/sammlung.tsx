@@ -172,7 +172,9 @@ function CollectionPage() {
 
   const facets = useMemo(() => collectionFacets(games, search, category), [games, search, category]);
 
-  const visible = useMemo(() => filterGames(games, category === "consoles" ? { ...search, format: undefined, status: undefined } : search), [games, search, category]);
+  const visible = useMemo(() => filterGames(games,
+    category === "consoles" ? { ...search, format: undefined, status: undefined }
+      : category === "games" ? { ...search, status: undefined } : search), [games, search, category]);
   const { view, category: _category, ...activeFilters } = search;
   const hasFilters = Object.values(activeFilters).some(Boolean);
   const missingCovers = games.filter((g) => !g.cover_url ||
@@ -374,7 +376,7 @@ function CollectionPage() {
               Alle Filter zurücksetzen
             </Button>
           </div>
-          {category !== "consoles" && <FacetGroup
+          {(category === "books" || category === "films") && <FacetGroup
             title="Status"
             facets={facets.status}
             active={search.status}
@@ -558,7 +560,7 @@ function CollectionOverview({ items }: { items: Game[] }) {
                 <span className="text-sm text-muted-foreground">{stat.ownershipLabel}</span>
                 <span className="text-2xl font-bold text-primary">{stat.total}</span>
               </Link>
-              {stat.statuses.length > 0 && <ul className="grid gap-1">
+              {stat.category !== "games" && stat.statuses.length > 0 && <ul className="grid gap-1">
                 {stat.played !== null && <li>
                   <Link to="/sammlung" search={{ category: stat.category, status: ["playing", "finished", "dropped"] }}
                     className="flex justify-between gap-3 rounded-md px-2 py-1 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
@@ -692,7 +694,7 @@ function GameBadges({ game }: { game: Game }) {
   const category = collectionOf(game.tags);
   return (
     <>
-      {category !== "consoles" && <span className={cn("rounded-full px-2.5 py-1", STATUS_TONE[game.status])}>
+      {category !== "consoles" && category !== "games" && <span className={cn("rounded-full px-2.5 py-1", STATUS_TONE[game.status])}>
         {collectionStatusLabel(game.status, category)}
       </span>}
       {category !== "consoles" && <span className={cn("rounded-full px-2.5 py-1",

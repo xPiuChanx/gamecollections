@@ -11,23 +11,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { parseCoverUrl, type CoverHit } from "@/lib/covers";
 import { searchGameCovers } from "@/lib/game-covers";
 import {
   FORMAT_LABELS,
-  STATUSES,
   parseTags,
   type Game,
   type GameFormat,
   type GameInput,
-  type GameStatus,
 } from "@/lib/games";
 import { cn } from "@/lib/utils";
 import type { BarcodeHit } from "@/lib/barcodes";
@@ -69,7 +60,6 @@ function GameForm({
 }: GameDialogProps) {
   const [title, setTitle] = useState(game?.title ?? scanned?.title ?? "");
   const [platform, setPlatform] = useState(game?.platform ?? scanned?.detail ?? "");
-  const [status, setStatus] = useState<GameStatus>(game?.status ?? "backlog");
   const [format, setFormat] = useState<GameFormat>(game?.format ?? (scanned ? "retail" : "digital"));
   const [service, setService] = useState(game?.service ?? "");
   const [tagText, setTagText] = useState(game?.tags.join(", ") ?? "");
@@ -108,7 +98,7 @@ function GameForm({
     onSave({
       title,
       platform,
-      status,
+      status: game?.status ?? "backlog",
       format,
       service,
       tags: parseTags(tagText),
@@ -163,22 +153,6 @@ function GameForm({
             <option key={p} value={p} />
           ))}
         </datalist>
-      </div>
-
-      <div className="grid gap-2">
-        <Label htmlFor="game-status">Spielstatus</Label>
-        <Select value={status} onValueChange={(v) => setStatus(v as GameStatus)}>
-          <SelectTrigger id="game-status">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {STATUSES.map((s) => (
-              <SelectItem key={s.value} value={s.value}>
-                {s.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
       </div>
 
       <fieldset className="grid gap-2">

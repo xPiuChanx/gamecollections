@@ -60,7 +60,11 @@ function SharedCollectionPage() {
   const items = useMemo(() => data.items
     .filter((game) => !category || collectionOf(game.tags) === category.value)
     .map((game) => ({ ...game, status: collectionStatus(game.status, collectionOf(game.tags)) })), [data.items, category]);
-  const visible = useMemo(() => filterGames(items, search), [items, search]);
+  const visible = useMemo(() => {
+    if (category?.value === "games") return filterGames(items, { ...search, status: undefined });
+    const filtered = filterGames(items, { ...search, status: undefined });
+    return search.status ? filtered.filter((game) => ["games", "consoles"].includes(collectionOf(game.tags)) || game.status === search.status) : filtered;
+  }, [items, search, category]);
   if (!data.available) return <Unavailable />;
 
   function setFilter(key: "q" | "platform" | "status" | "format" | "service" | "tag", value: string) {
@@ -68,7 +72,7 @@ function SharedCollectionPage() {
   }
   const facets = [
     { key: "platform" as const, label: category?.detail ?? "Plattform / Autor / Regie / Hersteller", values: countFacet(items, (item) => item.platform), text: (value: string) => value },
-    { key: "status" as const, label: "Status", values: countFacet(items, (item) => item.status), text: (value: string) => collectionStatusLabel(value as GameStatus, category?.value ?? "games") },
+    { key: "status" as const, label: "Status", values: countFacet(items.filter((item) => collectionOf(item.tags) !== "games"), (item) => item.status), text: (value: string) => collectionStatusLabel(value as GameStatus, category?.value ?? "games") },
     { key: "format" as const, label: "Format", values: countFacet(items, (item) => item.format), text: (value: string) => value === "digital" ? "Digital" : category?.value === "games" ? "Retail" : "Physisch" },
     { key: "service" as const, label: "Dienst", values: countFacet(items, (item) => item.service), text: (value: string) => value },
     { key: "tag" as const, label: "Eigene Kategorien", values: countFacet(items, (item) => visibleTags(item.tags)), text: (value: string) => value },
@@ -87,7 +91,7 @@ function SharedCollectionPage() {
     <div className="mt-6 grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
       <aside aria-label="Filter" className="grid content-start gap-4">
         <Input aria-label="Titel suchen" placeholder="Titel suchen" value={search.q ?? ""} onChange={(event) => setFilter("q", event.target.value)} />
-        {facets.filter((facet) => facet.values.length > 0 && !(category?.value === "consoles" && ["status", "format", "service"].includes(facet.key))).map((facet) => <div key={facet.key} className="grid gap-2">
+        {facets.filter((facet) => facet.values.length > 0 && !(category?.value === "consoles" && ["status", "format", "service"].includes(facet.key)) && !(category?.value === "games" && facet.key === "status")).map((facet) => <div key={facet.key} className="grid gap-2">
           <label id={`label-${facet.key}`} className="text-sm text-muted-foreground">{facet.label}</label>
           <Select value={search[facet.key] || "__all__"} onValueChange={(value) => setFilter(facet.key, value === "__all__" ? "" : value)}>
             <SelectTrigger aria-labelledby={`label-${facet.key}`}><SelectValue placeholder="Alle" /></SelectTrigger>
@@ -116,8 +120,8 @@ function SharedItem({ game }: { game: Game }) {
       <h2 className="break-words font-semibold">{game.title}</h2>
       <p className="text-sm text-muted-foreground">{[game.platform === "Unbekannt" ? "" : game.platform, year].filter(Boolean).join(" · ")}</p>
       <div className="flex flex-wrap gap-1.5 text-xs text-muted-foreground">
-        {category !== "consoles" && <><span className="rounded-full border px-2 py-1">{collectionStatusLabel(game.status, category)}</span>
-          <span className="rounded-full border px-2 py-1">{game.format === "retail" && category !== "games" ? "Physisch" : FORMAT_LABELS[game.format]}{game.format === "digital" && game.service ? ` · ${game.service}` : ""}</span></>}
+        {category !== "consoles" && category !== "games" && <span className="rounded-full border px-2 py-1">{collectionStatusLabel(game.status, category)}</span>}
+        {category !== "consoles" && <span className="rounded-full border px-2 py-1">{game.format === "retail" && category !== "games" ? "Physisch" : FORMAT_LABELS[game.format]}{game.format === "digital" && game.service ? ` · ${game.service}` : ""}</span>}
         {visibleTags(game.tags).map((tag) => <span key={tag} className="rounded-full border px-2 py-1">{tag}</span>)}
       </div>
     </div>
